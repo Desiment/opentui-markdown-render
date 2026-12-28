@@ -6,7 +6,7 @@
 
 | Layer | Main code | Responsibility |
 | --- | --- | --- |
-| Pure core | `src/core/parse.ts`, `src/core/document.ts`, `src/core/{frame,layout,tables,image,math}.ts` | Parse Markdown into an AST-lite document, preserve source information, and resolve pure layout policies. It does not import OpenTUI or Solid. |
+| Pure core | `src/core/parse.ts`, `src/core/document.ts`, `src/core/find.ts`, `src/core/{frame,layout,tables,image,math}.ts` | Parse Markdown into an AST-lite document, preserve source information, scan literal find queries per render unit, and resolve pure layout policies. It does not import OpenTUI or Solid. |
 | Configuration and orchestration | `src/config/*`, `src/app.tsx` | Discover/validate config, resolve theme and layout, measure the assigned width, and choose `content` versus ready `document`. |
 | Document view | `src/view/document.tsx`, `src/view/inline-*`, `src/view/document-table.tsx` | Render blocks recursively, lay out text and inline math together, and map document nodes to OpenTUI primitives. |
 | Specialised renderers | `src/math/*`, `native/*`, `src/media.tsx`, `src/merman/*` | Rasterize math, decode local images/GIFs, parse Mermaid, and prepare terminal drawing grids. |
@@ -68,6 +68,8 @@ The same resolved content width is passed to paragraphs, tables, formulas, image
 - standalone images use the local media resolver and terminal image primitive.
 
 The inline flow keeps ordinary text and inline math in one layout pass. The formula may become a terminal image, but it still participates in the surrounding row and width calculation.
+
+Find highlights are planned without host ID state. `findDocumentText` and `buildFindPlan` scan the same render-unit decomposition used by `renderUnit`; the plan is a `WeakMap` keyed by current AST flow owners (inline child arrays and code/math/image/literal block objects). The view resolves marks reactively from a per-document/query memo, passes them through inline style and layout helpers that rebase mark ranges while leaving width calculations unchanged, and splits rendered chunks only at mark boundaries so foreground colors, attributes, links, table styles, syntax token styles, and unit surfaces are preserved. Heading uppercase presentation is applied after mark splitting. Reconciled slots update block signals to current AST objects, so streaming updates use the new plan without extra identity state.
 
 ## Math pipeline
 

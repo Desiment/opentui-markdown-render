@@ -50,6 +50,8 @@ Both accessors are reactive. `content` is parsed by the component. `document` is
 | `discoverConfig` | `boolean` | Set `false` to prevent automatic config discovery. |
 | `onDiagnostic` | `(diagnostic: MarkdownDiagnostic) => void` | Receives config warnings and unexpected Mermaid errors instead of the default stderr/console path. |
 | `renderUnit` | `RenderUnit` | Wraps each non-overlapping top-level render unit. |
+| `find` | `FindHighlight \| (() => FindHighlight \| undefined)` | Literal query and optional active match reference; `FindHighlight` is `{ query: string; active?: FindMatchRef }`. |
+| `unitSurface` | `(info: Accessor<UnitInfo>) => string \| undefined` | Host-owned unit surface background; matched text keeps its find background. |
 
 Runtime `frame` and `tables` values override the corresponding config-file sections **as whole objects**. `config` itself replaces discovery; it is not merged with a discovered file. An explicit `configPath` still loads when `discoverConfig={false}`. `MarkdownDiagnostic` is `{ readonly level: "warning" | "error"; readonly message: string }`.
 
@@ -168,6 +170,46 @@ The callback's `info` is an **accessor**, not a frozen value: read `info()` wher
 
 The library does not store selection, comment, review, or persistent ID state. The host should keep those values beside the source ranges or its own document model. A `source: null` unit is still rendered and still passed to the callback. If a helper supplies `content` or `document` later, use `Partial<MarkdownRendererCommonProps>` for the shared options, not `MarkdownRendererProps` without either input.
 
+## Find in document
+
+The package exports a pure literal substring scanner from both the root and `opentui-markdown-render/core`:
+
+```ts
+import {
+  findDocumentText,
+  type FindMatchRef,
+  type FindMatch,
+  type FindHighlight,
+} from "opentui-markdown-render"
+
+type FindMatchRef = { readonly unit: number; readonly start: number }
+type FindMatch = FindMatchRef & { readonly end: number; readonly unitSource: SourceRange | null }
+type FindHighlight = { readonly query: string; readonly active?: FindMatchRef }
+```
+
+`findDocumentText(document, query)` returns matches in document order. Matching is literal substring search with no regular-expression syntax. Smart case makes the search case-sensitive when the query contains an uppercase character and case-insensitive otherwise. Matches are non-overlapping and leftmost-first; an empty query returns no matches. `start` and `end` are UTF-16 offsets into the unit's searchable text, and `unit` is the zero-based render-unit ordinal described above. `unitSource` is the unit's proven source range or `null`.
+
+Matching uses the same unit boundaries as `renderUnit`: every top-level non-list block is one unit and every item of a top-level list is one unit, including all nested blocks. Within a unit, searchable text is split into flows — an inline flow for paragraphs, headings, and list prose; each table cell; code block content; display math content; standalone image alt; and literal block text — joined by a single newline in the unit text so single-line queries cannot cross flows.
+
+Searchable text includes paragraph, heading, and list inline text; inline code; link labels only; inline image alt text; inline math content without delimiters; top-level code block content; table header and body cell text per cell; display math content; standalone image alt; and literal block text. Soft line breaks normalize to spaces. It excludes heading `#` markers, list bullets/numbers/checkboxes, code fences and language tags, table borders and Markdown markers, link destinations and titles, synthetic ` (url)` suffixes added when hyperlinks are disabled, Mermaid diagram source and rendered diagrams, and source-oriented fallback text.
+
+Pass a reactive `find` prop to highlight matches:
+
+```tsx
+const matches = findDocumentText(document, query)
+const active = matches.findIndex((match) => match.unit === current.unit && match.start === current.start)
+
+<MarkdownRenderer
+  document={() => document}
+  renderer={renderer}
+  find={() => ({ query, active: active >= 0 ? matches[active] : undefined })}
+/>
+```
+
+All matches use the theme's `match` background and the referenced active match uses `active`. `Theme.find?: { match: RGBA; active: RGBA }` is optional; hand-built themes without it fall back to colors derived from the accent and base background with `mixColors`. Highlight marks do not change layout or width, and heading uppercase presentation is applied after semantic matching.
+
+`Theme.find` colors apply to rendered text chunks in inline flows, tables, code blocks (after asynchronous syntax highlighting, while preserving token colors), and literal blocks. Inline math, display math, and image rasters still count for matching, match counts, and unit jumps, but exact visual highlighting is only possible where the renderer already displays text (for example formula source fallback or image alt fallback); Mermaid is excluded entirely. Hosts should document this limitation when showing match counts.
+
 ## Core layout helpers
 
 ```ts
@@ -266,7 +308,7 @@ const theme = resolveRendererTheme(renderer, {
 
 `solarized-light` and `solarized-dark` use their canonical palette for Markdown and diagram colours. The resolved `Theme.mode` remains `light` or `dark`; the Solarized palette is available separately.
 
-`defaultTheme(preset)` returns the bundled palette. `resolveTheme({ mode, override? })` starts with a preset and merges the override (whose `mode` can also select the preset). `mergeTheme(base, override)` merges a partial theme over a resolved theme. Other root helpers include `deriveStatusLineTheme`, `mixColors`, `generateSyntax`, `rgbaToHex`, heading style helpers (`defaultHeadingStyles`, `resolveHeadingStyles`, `headingAttributes`, `headingColor`, `headingLevels`), and their related types. On OpenTUI releases with explicit native resource ownership, pass `renderer.nativeScene` as the fourth argument to `generateSyntax`. Prefer the complete `theme` prop if the host already owns its palette.
+`defaultTheme(preset)` returns the bundled palette. `resolveTheme({ mode, override? })` starts with a preset and merges the override (whose `mode` can also select the preset). `mergeTheme(base, override)` merges a partial theme over a resolved theme. `Theme.find` is optional and carries find match/active backgrounds; `deriveFindTheme` and `resolveFindTheme` derive fallback colors from the accent and base background when a hand-built theme omits it. Other root helpers include `deriveStatusLineTheme`, `mixColors`, `generateSyntax`, `rgbaToHex`, heading style helpers (`defaultHeadingStyles`, `resolveHeadingStyles`, `headingAttributes`, `headingColor`, `headingLevels`), and their related types. On OpenTUI releases with explicit native resource ownership, pass `renderer.nativeScene` as the fourth argument to `generateSyntax`. Prefer the complete `theme` prop if the host already owns its palette.
 
 ## Math API
 
