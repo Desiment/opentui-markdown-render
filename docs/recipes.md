@@ -118,11 +118,11 @@ const theme = defaultTheme("dark")
 </box>
 ```
 
-The host computes `position()` from its scrollbox (or another application source). The library formats and colours the row; it does not monitor scrolling. If themes switch, keep the theme passed to `StatusLine` and `MarkdownRenderer` synchronized. The shared standalone shell in [`src/viewer/app.tsx`](../src/viewer/app.tsx), used by both the demo and `otmd`, shows theme, protocol, cell dimensions, and scroll position in its status line.
+The host computes `position()` from its scrollbox (or another application source). The library formats and colours the row; it does not monitor scrolling. If themes switch, keep the theme passed to `StatusLine` and `MarkdownRenderer` synchronized. The repository's [`examples/app.tsx`](../examples/app.tsx) is a minimal host that shows theme, protocol, cell dimensions, and scroll position in its status line; the standalone `otmd` shell lives in the separate `opentui-markdown-reader` package.
 
 ## Choose between a scrolling and fixed frame
 
-**Frame scrolls with the document:** pass `frame={{ enabled: true, width: 96, align: "center" }}` directly to `MarkdownRenderer` inside the host scrollbox. This is the standalone demo's approach.
+**Frame scrolls with the document:** pass `frame={{ enabled: true, width: 96, align: "center" }}` directly to `MarkdownRenderer` inside the host scrollbox. This is the repository demo's approach.
 
 **Frame stays fixed:** create a `DocumentLayout` for the host viewport, mount `MarkdownFrame` around the scrollbox, and give the nested renderer `frame={{ enabled: false }}`, `columns={() => layout.contentWidth}`, and the same theme. Recompute the layout as the host width changes. The [complete fixed-frame example](getting-started.md#keep-the-frame-fixed-while-content-scrolls) includes these pieces.
 

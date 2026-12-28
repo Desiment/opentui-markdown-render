@@ -1,5 +1,4 @@
 export { MarkdownRenderer, resolveRendererTheme, loadRendererConfig, type MarkdownRendererProps, type MarkdownRendererCommonProps, type MarkdownDiagnostic, type ThemeModeSetting } from "./app"
-export { cliUsage, parseCliArgs, type CliCommand } from "./cli"
 export type { RenderUnit } from "./view/document"
 export { parseDocument, type Document, type Block, type Inline, type ListItem, type TableCell, type SourceRange, type UnitInfo } from "./core"
 export {

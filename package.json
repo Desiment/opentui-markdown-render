@@ -1,12 +1,9 @@
 {
   "name": "opentui-markdown-render",
-  "version": "0.2.14",
+  "version": "0.3.0",
   "description": "OpenTUI Markdown renderer with optional native LaTeX math",
   "type": "module",
   "license": "MIT",
-  "bin": {
-    "otmd": "bin/otmd.ts"
-  },
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -22,7 +19,6 @@
   "files": [
     "src",
     "dist",
-    "bin",
     "native/Cargo.toml",
     "native/Cargo.lock",
     "native/build.rs",
@@ -34,7 +30,6 @@
     "NOTICE"
   ],
   "scripts": {
-    "build:cli": "bun run scripts/build-cli.ts",
     "build:library": "bun run scripts/build-library.ts",
     "build:native": "bun run scripts/build-native.ts",
     "build:native:portable": "bun run scripts/build-native.ts --portable",
@@ -50,11 +45,11 @@
     "demo:frame": "bun --preload @opentui/solid/preload examples/app.tsx frame.md",
     "test": "bun test --preload @opentui/solid/preload --timeout 30000",
     "typecheck": "tsgo --noEmit",
-    "verify": "bun run build:native && bun run build:library && bun run build:cli && bun run typecheck && bun run test && bun run verify:native",
-    "verify:portable": "bun run build:native:portable && bun run verify:prebuild && bun run build:library && bun run build:cli && bun run typecheck && bun run test && bun run verify:native",
+    "verify": "bun run build:native && bun run build:library && bun run typecheck && bun run test && bun run verify:native",
+    "verify:portable": "bun run build:native:portable && bun run verify:prebuild && bun run build:library && bun run typecheck && bun run test && bun run verify:native",
     "verify:native": "cargo test --manifest-path native/Cargo.toml",
     "verify:prebuild": "bun run scripts/verify-prebuild.ts",
-    "prepack": "bun run verify:prebuild && bun run build:library && bun run build:cli",
+    "prepack": "bun run verify:prebuild && bun run build:library",
     "demo:all": "bun --preload @opentui/solid/preload examples/app.tsx all.md"
   },
   "peerDependencies": {

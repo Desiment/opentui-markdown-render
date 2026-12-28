@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { parseJsonc } from "../config/load"
@@ -24,33 +24,9 @@ function userThemeDirectory(environment: ThemeEnvironment): string {
 function bundledThemeDirectories(bundleDirectory: string): string[] {
   return [
     path.resolve(bundleDirectory, "..", "..", "themes"),
-    // Bundled CLI and library entrypoints live in bin/ and dist/ respectively.
+    // Built library entrypoints live in dist/; source modules live in src/theme/.
     path.resolve(bundleDirectory, "..", "themes"),
   ]
-}
-
-// Offer files actually available to this viewer. The source demo can see the
-// repository's optional themes; the published package contains only light.
-export function listViewerThemes(
-  environment: ThemeEnvironment = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, HOME: process.env.HOME },
-  bundleDirectory = import.meta.dir,
-): string[] {
-  const names = new Set<string>(bundledThemeNames)
-  for (const directory of [userThemeDirectory(environment), ...bundledThemeDirectories(bundleDirectory)]) {
-    if (!existsSync(directory)) continue
-    for (const file of readdirSync(directory)) {
-      const suffix = themeFileNames.find((extension) => file.endsWith(extension))
-      if (!suffix) continue
-      const name = file.slice(0, -suffix.length)
-      if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) continue
-      try {
-        if (statSync(path.join(directory, file)).isFile() && loadTheme(name, environment, bundleDirectory)) names.add(name)
-      } catch {
-        // A broken theme is not selectable.
-      }
-    }
-  }
-  return ["light", ...[...names].filter((name) => name !== "light").sort()]
 }
 
 export function loadTheme(

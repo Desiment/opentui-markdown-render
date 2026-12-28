@@ -25,7 +25,7 @@ bun run build:native
 bun run demo:all
 ```
 
-The first command installs the package and its peer dependencies. `generate:examples` creates the image and GIF fixtures used by the image, mixed, and all-document demos. `build:native` builds the Rust addon used for math. `demo:all` starts the standalone viewer with the complete fixture.
+The first command installs the package and its peer dependencies. `generate:examples` creates the image and GIF fixtures used by the image, mixed, and all-document demos. `build:native` builds the Rust addon used for math. `demo:all` starts the minimal example host with the complete fixture.
 
 Use a focused demo when investigating one feature:
 
@@ -40,7 +40,7 @@ bun run demo:mixed       # prose, table, formula, diagram, and image together
 bun run demo:frame       # frame layout and a wide pannable table
 ```
 
-The demo discovers [`examples/opentui-markdown-render.jsonc`](../examples/opentui-markdown-render.jsonc) by walking upward from the examples directory. Press `c` to change theme, frame, table, and class-diagram layout at runtime. Those changes are deliberately ephemeral. The installed `otmd` command uses the same viewer shell and controls, while discovering configuration from its current working directory or XDG config directory.
+The demo discovers [`examples/opentui-markdown-render.jsonc`](../examples/opentui-markdown-render.jsonc) by walking upward from the examples directory and mounts `MarkdownRenderer` inside its own scrollbox and status line. Press `q` or `Ctrl+C` to exit. The demo is intentionally minimal; the standalone `otmd` viewer and CLI in the separate `opentui-markdown-reader` package add the runtime configuration panel, quit confirmation, and clipboard selection copy.
 
 ## Install the package
 
@@ -50,12 +50,12 @@ bun add opentui-markdown-render @opentui/core @opentui/solid solid-js
 
 The package exposes TypeScript source through its package entry points. `@opentui/core`, `@opentui/solid`, and `solid-js` are peer dependencies so that the host controls their versions. The native math loader looks for a matching addon in the package's `prebuilds/linux-x64-gnu/` directory; building from a repository checkout writes it there.
 
-To install the standalone CLI globally, npm and Bun are both supported as
-installers. Bun is still required to run the command:
+The standalone CLI is no longer shipped by this package. Install
+`opentui-markdown-reader` globally with npm or Bun to get the `otmd` command;
+Bun is still required to run it:
 
 ```sh
-npm install -g opentui-markdown-render
-otmd --version
+npm install -g opentui-markdown-reader
 otmd README.md
 ```
 
@@ -120,7 +120,7 @@ Image paths in Markdown are resolved below `assetBase`. Set it to the directory 
 />
 ```
 
-The resolver rejects network URLs and paths that escape `assetBase`. The standalone viewer passes the examples directory as its asset root, which is why `examples/images.md` can refer to `./assets/*.png` and `./assets/pulse.gif`.
+The resolver rejects network URLs and paths that escape `assetBase`. The repository demo passes the examples directory as its asset root, which is why `examples/images.md` can refer to `./assets/*.png` and `./assets/pulse.gif`.
 
 ## Embedding in a scrollable view
 
@@ -175,7 +175,7 @@ const layout = createDocumentLayout({
 </MarkdownFrame>
 ```
 
-Passing the frame directly to `MarkdownRenderer` is also valid. In that mode the frame is part of the document and scrolls with it, which is what the standalone demo does.
+Passing the frame directly to `MarkdownRenderer` is also valid. In that mode the frame is part of the document and scrolls with it, which is what the repository demo does.
 
 The example uses the **same** resolved theme for the frame and the document; otherwise their background colours could disagree. In an actual resizable host, recompute `layout` when its available width changes rather than keeping `viewport: 120` fixed.
 

@@ -85,7 +85,7 @@ The review order follows the operation:
 
 ## Configuration
 
-The standalone demo reads `opentui-markdown-render.jsonc` from the working
+The repository demo reads `opentui-markdown-render.jsonc` from the working
 directory and walks upward until it finds one. The mission archive keeps the
 configuration deliberately small:
 

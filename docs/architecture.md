@@ -1,6 +1,6 @@
 # Architecture
 
-`opentui-markdown-render` is split into a renderer-free core, OpenTUI/Solid orchestration, terminal views, and specialised pipelines for math, media, and Mermaid. This separation lets a host choose where parsing and layout happen without forcing the host to adopt the standalone viewer's scrolling or status line.
+`opentui-markdown-render` is split into a renderer-free core, OpenTUI/Solid orchestration, terminal views, and specialised pipelines for math, media, and Mermaid. This separation lets a host choose where parsing and layout happen without forcing the host to adopt a standalone viewer's scrolling or status line.
 
 ## Layers
 
@@ -10,10 +10,9 @@
 | Configuration and orchestration | `src/config/*`, `src/app.tsx` | Discover/validate config, resolve theme and layout, measure the assigned width, and choose `content` versus ready `document`. |
 | Document view | `src/view/document.tsx`, `src/view/inline-*`, `src/view/document-table.tsx` | Render blocks recursively, lay out text and inline math together, and map document nodes to OpenTUI primitives. |
 | Specialised renderers | `src/math/*`, `native/*`, `src/media.tsx`, `src/merman/*` | Rasterize math, decode local images/GIFs, parse Mermaid, and prepare terminal drawing grids. |
-| Standalone viewer | `src/viewer/*` | Own the scrollbox, live status values, runtime configuration panel, and exit confirmation shared by the demo and CLI. |
-| Viewer entrypoints | `examples/app.tsx`, `bin/otmd-main.tsx` | Own the `CliRenderer`, file/config loading, asset root, and process lifecycle. |
+| Example host | `examples/app.tsx` | Minimal library host that owns the `CliRenderer`, file/config loading, asset root, scrollbox, status line, and process lifecycle. |
 
-The `opentui-markdown-render/core` entry point exports the parser, document model, frame/layout/table helpers, and other renderer-free utilities. The package root exports those pieces plus the OpenTUI/Solid view and host helpers.
+The `opentui-markdown-render/core` entry point exports the parser, document model, frame/layout/table helpers, and other renderer-free utilities. The package root exports those pieces plus the OpenTUI/Solid view and host helpers. The standalone `otmd` viewer and CLI shell live in the separate `opentui-markdown-reader` package, which composes these public exports.
 
 ## Data flow
 
