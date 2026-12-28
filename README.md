@@ -30,7 +30,7 @@ The standalone `otmd` terminal viewer and CLI live in the separate [`opentui-mar
 
 ### Themes and layout configuration
 
-Themes, heading styles, frames, tables, and class-diagram layout are configured through JSON/JSONC files and runtime props. The standalone `otmd` viewer adds a live configuration panel for switching light, dark, and Solarized themes and adjusting layout without restarting.
+Themes, heading styles, frames, tables, and class-diagram layout are configured through JSON/JSONC files and runtime props. The published renderer package ships only the bundled `light` theme; optional repository themes such as `dark`, `solarized-light`, and `solarized-dark` must be copied into the user's XDG theme directory before use. The standalone `otmd` viewer lists `light` plus those valid user-installed themes in its live configuration panel for switching themes and adjusting layout without restarting.
 
 ![Switching themes and layout settings from the OpenTUI configuration panel](assets/themes.gif)
 
