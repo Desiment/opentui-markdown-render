@@ -1,7 +1,7 @@
 import { parseColor, type ColorInput, type RGBA } from "@opentui/core"
 import { defaultTheme } from "./defaults"
-import { mixColors } from "./colors"
-import type { StatusLineTheme, StatusLineThemeOverride, Theme, ThemeMode, ThemePreset, ThemeOverride, MarkdownThemeOverride } from "./types"
+import { deriveFindTheme, mixColors } from "./colors"
+import type { FindTheme, FindThemeOverride, StatusLineTheme, StatusLineThemeOverride, Theme, ThemeMode, ThemePreset, ThemeOverride, MarkdownThemeOverride } from "./types"
 
 export function resolveTheme(options: {
   mode: ThemePreset | null | undefined
@@ -58,6 +58,7 @@ export function mergeTheme(base: Theme, override: ThemeOverride | undefined): Th
   }
   const mode = override.mode ? (override.mode.endsWith("light") ? "light" : "dark") : base.mode
   const derived = deriveStatusLineTheme({ mode, accent, background, text, palette })
+  const find = mergeFindTheme(base.find ?? deriveFindTheme({ mode, accent, background }), override.find)
   return {
     mode,
     palette,
@@ -83,6 +84,7 @@ export function mergeTheme(base: Theme, override: ThemeOverride | undefined): Th
     // the config file moves the bar with it. A theme that already carries
     // explicit bar colours keeps them.
     statusline: mergeStatusLineTheme(derived, base.statusline, override.statusline),
+    find,
     markdown: mergeMarkdownTheme(base.markdown, override.markdown),
     syntax: mergeColors(base.syntax, override.syntax),
     diff: {
@@ -97,6 +99,14 @@ export function mergeTheme(base: Theme, override: ThemeOverride | undefined): Th
         context: color(override.diff?.background?.context, base.diff.background.context),
       },
     },
+  }
+}
+
+function mergeFindTheme(base: FindTheme, override: FindThemeOverride | undefined): FindTheme {
+  const color = (value: ColorInput | undefined, fallback: RGBA) => (value === undefined ? fallback : parseColor(value))
+  return {
+    match: color(override?.match, base.match),
+    active: color(override?.active, base.active),
   }
 }
 

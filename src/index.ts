@@ -92,6 +92,8 @@ export {
   resolveTheme,
   mergeTheme,
   deriveStatusLineTheme,
+  deriveFindTheme,
+  resolveFindTheme,
   mixColors,
   type Theme,
   type ThemeMode,
@@ -103,5 +105,7 @@ export {
   type MarkdownThemeOverride,
   type FrameTheme,
   type FrameThemeOverride,
+  type FindTheme,
+  type FindThemeOverride,
   type HeadingLevel,
 } from "./theme"
