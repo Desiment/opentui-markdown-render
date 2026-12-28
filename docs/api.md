@@ -206,9 +206,9 @@ const active = matches.findIndex((match) => match.unit === current.unit && match
 />
 ```
 
-All matches use the theme's `match` background and the referenced active match uses `active`. `Theme.find?: { match: RGBA; active: RGBA }` is optional; hand-built themes without it fall back to colors derived from the accent and base background with `mixColors`. Highlight marks do not change layout or width, and heading uppercase presentation is applied after semantic matching.
+Visible text matches use the theme's `match` background and the referenced active match uses `active`. `Theme.find?: { match: RGBA; active: RGBA }` is optional; hand-built themes without it fall back to colors derived from the accent and base background with `mixColors`. Highlight marks do not change layout or width, and heading uppercase presentation is applied after semantic matching.
 
-`Theme.find` colors apply to rendered text chunks in inline flows, tables, code blocks (after asynchronous syntax highlighting, while preserving token colors), and literal blocks. Inline math, display math, and image rasters still count for matching, match counts, and unit jumps, but exact visual highlighting is only possible where the renderer already displays text (for example formula source fallback or image alt fallback); Mermaid is excluded entirely. Hosts should document this limitation when showing match counts.
+`Theme.find` colors apply to rendered text chunks in inline flows, tables, code blocks (after asynchronous syntax highlighting, while preserving token colors), and literal blocks. Inline image alt text is highlighted as inline text. Inline math, display math, and standalone image matches still count for matching, match counts, and unit jumps, but they are never visually highlighted — even when the renderer displays formula source or image alt fallback text. Mermaid is excluded entirely, including rendered diagrams. Hosts should document this limitation when showing match counts.
 
 ## Core layout helpers
 

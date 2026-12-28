@@ -52,6 +52,20 @@ export function splitTextByMarks(text: string, marks: readonly FindFlowRange[] |
   return segments
 }
 
+function uppercaseWithMarks(text: string, marks: readonly FindFlowRange[] | undefined): { text: string; marks: FindFlowRange[] | undefined } {
+  if (!marks?.length) return { text: text.toUpperCase(), marks: undefined }
+  let output = ""
+  const next: FindFlowRange[] = []
+  for (const segment of splitTextByMarks(text, marks)) {
+    const start = output.length
+    output += segment.text.toUpperCase()
+    if (segment.mark && output.length > start) {
+      next.push({ start, end: output.length, active: segment.mark === "active" })
+    }
+  }
+  return { text: output, marks: next.length ? next : undefined }
+}
+
 function rawOffsetForNormalized(raw: string, offset: number): number {
   let normalized = 0
   let index = 0
@@ -81,31 +95,51 @@ export function flattenInline(inlines: readonly Inline[], ctx: InlineStyleContex
   const trackingFind = findRanges !== undefined
   let searchOffset = 0
 
-  function emitText(text: string, fg: RGBA, attributes: number, href?: string, searchable = true) {
-    const atom: Extract<StyledAtom, { type: "text" }> = { type: "text", text, fg, attributes, href }
-    if (!searchable) atom.searchable = false
+  function emitText(
+    text: string,
+    fg: RGBA,
+    attributes: number,
+    href?: string,
+    searchable = true,
+    uppercase = false,
+  ) {
+    let marks: FindFlowRange[] | undefined
     if (trackingFind && searchable) {
       const normalizedLength = normalizeFindText(text).length
       const start = searchOffset
       const end = start + normalizedLength
       if (findRanges!.length) {
-        const marks: FindFlowRange[] = []
+        const nextMarks: FindFlowRange[] = []
         for (const range of findRanges!) {
           if (range.end <= start || range.start >= end) continue
           const localStart = Math.max(range.start, start) - start
           const localEnd = Math.min(range.end, end) - start
           const markStart = rawOffsetForNormalized(text, localStart)
           const markEnd = rawOffsetForNormalized(text, localEnd)
-          if (markEnd > markStart) marks.push({ start: markStart, end: markEnd, active: range.active })
+          if (markEnd > markStart) nextMarks.push({ start: markStart, end: markEnd, active: range.active })
         }
-        if (marks.length) atom.marks = marks
+        if (nextMarks.length) marks = nextMarks
       }
       searchOffset = end
     }
+    let atomText = text
+    if (uppercase) {
+      const transformed = uppercaseWithMarks(text, marks)
+      atomText = transformed.text
+      marks = transformed.marks
+    }
+    const atom: Extract<StyledAtom, { type: "text" }> = { type: "text", text: atomText, fg, attributes, href }
+    if (!searchable) atom.searchable = false
+    if (marks?.length) atom.marks = marks
     out.push(atom)
   }
 
-  function walk(list: readonly Inline[], attr: number, link: { href: string; title?: string | null } | undefined) {
+  function walk(
+    list: readonly Inline[],
+    attr: number,
+    link: { href: string; title?: string | null } | undefined,
+    uppercase = false,
+  ) {
     for (const node of list) {
       if (node.type === "text") {
         let fg = ctx.theme.markdown.text
@@ -114,7 +148,7 @@ export function flattenInline(inlines: readonly Inline[], ctx: InlineStyleContex
         if (link) fg = ctx.theme.markdown.linkText
         else if (attr & TextAttributes.BOLD && !ctx.heading) fg = ctx.theme.markdown.strong
         else if (attr & TextAttributes.ITALIC && !ctx.heading && !quote) fg = ctx.theme.markdown.emphasis
-        if (node.text) emitText(node.text, fg, baseAttr | attr | (link ? TextAttributes.UNDERLINE : 0), link?.href)
+        if (node.text) emitText(node.text, fg, baseAttr | attr | (link ? TextAttributes.UNDERLINE : 0), link?.href, true, uppercase)
         continue
       }
       if (node.type === "code") {
@@ -164,7 +198,8 @@ export function flattenInline(inlines: readonly Inline[], ctx: InlineStyleContex
     }
   }
 
-  walk(inlines, baseAttr, linkCtx)
+  const headingUppercase = ctx.heading ? ctx.headings[ctx.heading.level]?.uppercase === true : false
+  walk(inlines, baseAttr, linkCtx, headingUppercase)
   return out
 }
 

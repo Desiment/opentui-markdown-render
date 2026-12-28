@@ -58,7 +58,13 @@ export function mergeTheme(base: Theme, override: ThemeOverride | undefined): Th
   }
   const mode = override.mode ? (override.mode.endsWith("light") ? "light" : "dark") : base.mode
   const derived = deriveStatusLineTheme({ mode, accent, background, text, palette })
-  const find = mergeFindTheme(base.find ?? deriveFindTheme({ mode, accent, background }), override.find)
+  const surfaceChanged = override.accent !== undefined || override.background?.base !== undefined
+  const derivedBaseFind = deriveFindTheme({ mode: base.mode, accent: base.accent, background: base.background })
+  const defaultFind = base.find ? isPresetFind(base.find) || sameFind(base.find, derivedBaseFind) : false
+  const findBase = base.find && !(surfaceChanged && defaultFind)
+    ? base.find
+    : deriveFindTheme({ mode, accent, background })
+  const find = mergeFindTheme(findBase, override.find)
   return {
     mode,
     palette,
@@ -100,6 +106,23 @@ export function mergeTheme(base: Theme, override: ThemeOverride | undefined): Th
       },
     },
   }
+}
+
+function findSignature(value: FindTheme): string {
+  return `${value.match.toInts().join(",")}|${value.active.toInts().join(",")}`
+}
+
+function sameFind(left: FindTheme, right: FindTheme): boolean {
+  return findSignature(left) === findSignature(right)
+}
+
+function isPresetFind(find: FindTheme): boolean {
+  const target = findSignature(find)
+  for (const preset of ["light", "dark", "solarized-light", "solarized-dark"] as const) {
+    const candidate = defaultTheme(preset).find
+    if (candidate && findSignature(candidate) === target) return true
+  }
+  return false
 }
 
 function mergeFindTheme(base: FindTheme, override: FindThemeOverride | undefined): FindTheme {

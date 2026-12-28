@@ -82,6 +82,33 @@ describe("theme resolution", () => {
     expect(resolveFindTheme(defaultTheme("dark"))).toEqual(defaultTheme("dark").find!)
   })
 
+  test("accent and background overrides recompute preset find colours unless overridden", () => {
+    const red = RGBA.fromHex("#ff0000")
+    const accented = resolveTheme({ mode: "dark", override: { accent: "#ff0000" } })
+    expect(accented.find?.match).toEqual(mixColors(red, accented.background.base, 0.24))
+    expect(accented.find?.active).toEqual(mixColors(red, accented.background.base, 0.46))
+
+    const background = RGBA.fromHex("#000000")
+    const surfaced = resolveTheme({ mode: "light", override: { background: { base: "#000000" } } })
+    expect(surfaced.find?.match).toEqual(mixColors(surfaced.accent, background, 0.2))
+    expect(surfaced.find?.active).toEqual(mixColors(surfaced.accent, background, 0.38))
+
+    const explicit = resolveTheme({ mode: "dark", override: { accent: "#ff0000", find: { match: "#112233" } } })
+    expect(explicit.find?.match.toInts()).toEqual([17, 34, 51, 255])
+    expect(explicit.find?.active).toEqual(mixColors(red, explicit.background.base, 0.46))
+
+    const custom = mergeTheme({
+      ...defaultTheme("dark"),
+      find: { match: RGBA.fromHex("#010203"), active: RGBA.fromHex("#040506") },
+    }, { accent: "#ff0000" })
+    expect(custom.find?.match.toInts()).toEqual([1, 2, 3, 255])
+    expect(custom.find?.active.toInts()).toEqual([4, 5, 6, 255])
+
+    const chained = resolveTheme({ mode: "dark", override: { accent: "#00ff00" } })
+    const merged = mergeTheme(accented, { accent: "#00ff00" })
+    expect(merged.find).toEqual(chained.find)
+  })
+
   test("colours list markers as body text", async () => {
     for (const mode of ["light", "dark"] as const) {
       await inspectSyntax(defaultTheme(mode), (syntax) => {

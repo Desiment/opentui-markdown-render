@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { testRender, useRenderer } from "@opentui/solid"
 import { createSignal } from "solid-js"
-import { parseColor, TextAttributes, TextRenderable, type Renderable, type TextChunk } from "@opentui/core"
+import { CodeRenderable, parseColor, TextAttributes, TextRenderable, type Renderable, type TextChunk } from "@opentui/core"
 import { MarkdownRenderer } from "../src/app"
 import { findDocumentText, parseDocument } from "../src/core"
 import { MarkdownTableRenderable } from "../src/view/document-table"
@@ -22,6 +22,14 @@ function spansOf(setup: Awaited<ReturnType<typeof testRender>>) {
 function chunksOf(root: Renderable): TextChunk[] {
   const visit = (node: Renderable): TextChunk[] => [
     ...(node instanceof TextRenderable ? node.chunks : []),
+    ...node.getChildren().flatMap(visit),
+  ]
+  return visit(root)
+}
+
+function codeBlocksOf(root: Renderable): CodeRenderable[] {
+  const visit = (node: Renderable): CodeRenderable[] => [
+    ...(node instanceof CodeRenderable ? [node] : []),
     ...node.getChildren().flatMap(visit),
   ]
   return visit(root)
@@ -108,6 +116,17 @@ describe("find highlights in the renderer", () => {
     expect(spans.find((span) => span.text.includes("#"))?.bg.toInts()).toEqual(base)
   })
 
+  test("maps find highlights through multi-character uppercase expansions", async () => {
+    const setup = await render("# straße", { query: "ß" }, {
+      width: 40,
+      config: { headings: { levels: { "1": { uppercase: true } } } },
+    })
+    expect(setup.captureCharFrame()).toContain("# STRASSE")
+    const spans = spansOf(setup)
+    expect(spans.find((span) => span.text === "SS")?.bg.toInts()).toEqual(match)
+    expect(spans.find((span) => span.text.includes("STRA"))?.bg.toInts()).toEqual(base)
+  })
+
   test("highlights table cells and keeps the header style and borders", async () => {
     const source = "| Target | Value |\n| --- | --- |\n| target | [target](https://example.com) |"
     const setup = await render(source, { query: "target" })
@@ -159,6 +178,23 @@ describe("find highlights in the renderer", () => {
     const target = spansOf(setup).find((span) => span.text.trim() === "target")
     expect(target?.bg.toInts()).toEqual(match)
     expect(target?.fg.toInts()).toEqual(theme.syntax.variable.toInts())
+  })
+
+  test("only attaches find chunk handlers to code blocks with matches", async () => {
+    const source = "```ts\nconst target = 1\n```\n\n```ts\nconst other = 2\n```\n\n```\nplain value\n```"
+    const plain = await render(source, undefined, { width: 60, height: 24, wait: true })
+    const plainBlocks = codeBlocksOf(plain.renderer.root)
+    expect(plainBlocks).toHaveLength(3)
+    expect(plainBlocks.every((block) => block.onChunks === undefined)).toBe(true)
+    expect(plainBlocks[2]?.filetype).toBeFalsy()
+
+    const highlighted = await render(source, { query: "target" }, { width: 60, height: 24, wait: true })
+    const blocks = codeBlocksOf(highlighted.renderer.root)
+    expect(blocks).toHaveLength(3)
+    expect(blocks[0]?.onChunks).toBeDefined()
+    expect(blocks[1]?.onChunks).toBeUndefined()
+    expect(blocks[2]?.onChunks).toBeUndefined()
+    expect(blocks[2]?.filetype).toBeFalsy()
   })
 
   test("highlights plain fenced code without a language", async () => {

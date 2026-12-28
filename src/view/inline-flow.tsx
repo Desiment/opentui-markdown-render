@@ -40,7 +40,7 @@ function PrefixSegment(props: { chunks: () => TextChunk[]; width: number }) {
   }} wrapMode="none" width={props.width} flexShrink={0} />
 }
 
-function StyledSegment(props: { entry: LayoutRun; textRow: number; uppercase: boolean; theme: Theme }) {
+function StyledSegment(props: { entry: LayoutRun; textRow: number; theme: Theme }) {
   let ref: TextRenderable | undefined
   const update = () => {
     const atom = props.entry.atom
@@ -49,10 +49,9 @@ function StyledSegment(props: { entry: LayoutRun; textRow: number; uppercase: bo
       const chunks: TextChunk[] = []
       const colors = atom.marks?.length ? resolveFindTheme(props.theme) : undefined
       for (const segment of splitTextByMarks(atom.text, atom.marks)) {
-        const text = props.uppercase ? segment.text.toUpperCase() : segment.text
-        if (!text) continue
+        if (!segment.text) continue
         chunks.push({
-          __isChunk: true, text, fg: atom.fg, attributes: atom.attributes,
+          __isChunk: true, text: segment.text, fg: atom.fg, attributes: atom.attributes,
           ...(atom.href ? { link: { url: atom.href } } : {}),
           ...(segment.mark && colors ? { bg: segment.mark === "active" ? colors.active : colors.match } : {}),
         })
@@ -81,7 +80,6 @@ export function InlineFlow(props: InlineFlowProps) {
   const scale = createMemo(() => mosaicScale(props.graphics.protocol()))
   const prefixWidth = () => props.prefix?.(0).length ?? 0
   const columns = () => Math.max(1, props.columns - prefixWidth())
-  const uppercase = () => props.heading ? props.headings[props.heading.level]?.uppercase === true : false
   const lines = createMemo(() => layoutAtoms(atoms(), columns(), (content) => {
     const image = images().get(content)
     if (!image) return undefined
@@ -108,8 +106,7 @@ export function InlineFlow(props: InlineFlowProps) {
                 const atom = entry.atom
                 if (atom.type === "text") {
                   const visible = position() === line.runs.length - 1 ? trimEndStyledAtom(atom) : atom
-                  return <StyledSegment entry={{ ...entry, atom: visible }} textRow={line.textRow}
-                    uppercase={uppercase()} theme={props.theme} />
+                  return <StyledSegment entry={{ ...entry, atom: visible }} textRow={line.textRow} theme={props.theme} />
                 }
                 const variant: MathVariant = entry.variant ?? "normal"
                 return (

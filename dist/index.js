@@ -1184,7 +1184,11 @@ function mergeTheme(base, override) {
   };
   const mode = override.mode ? override.mode.endsWith("light") ? "light" : "dark" : base.mode;
   const derived = deriveStatusLineTheme({ mode, accent, background, text, palette });
-  const find = mergeFindTheme(base.find ?? deriveFindTheme({ mode, accent, background }), override.find);
+  const surfaceChanged = override.accent !== undefined || override.background?.base !== undefined;
+  const derivedBaseFind = deriveFindTheme({ mode: base.mode, accent: base.accent, background: base.background });
+  const defaultFind = base.find ? isPresetFind(base.find) || sameFind(base.find, derivedBaseFind) : false;
+  const findBase = base.find && !(surfaceChanged && defaultFind) ? base.find : deriveFindTheme({ mode, accent, background });
+  const find = mergeFindTheme(findBase, override.find);
   return {
     mode,
     palette,
@@ -1223,6 +1227,21 @@ function mergeTheme(base, override) {
       }
     }
   };
+}
+function findSignature(value) {
+  return `${value.match.toInts().join(",")}|${value.active.toInts().join(",")}`;
+}
+function sameFind(left, right) {
+  return findSignature(left) === findSignature(right);
+}
+function isPresetFind(find) {
+  const target = findSignature(find);
+  for (const preset of ["light", "dark", "solarized-light", "solarized-dark"]) {
+    const candidate = defaultTheme(preset).find;
+    if (candidate && findSignature(candidate) === target)
+      return true;
+  }
+  return false;
 }
 function mergeFindTheme(base, override) {
   const color = (value, fallback) => value === undefined ? fallback : parseColor(value);
@@ -2462,6 +2481,20 @@ function splitTextByMarks(text, marks) {
     segments.push({ text: text.slice(cursor), mark: null });
   return segments;
 }
+function uppercaseWithMarks(text, marks) {
+  if (!marks?.length)
+    return { text: text.toUpperCase(), marks: undefined };
+  let output = "";
+  const next = [];
+  for (const segment of splitTextByMarks(text, marks)) {
+    const start = output.length;
+    output += segment.text.toUpperCase();
+    if (segment.mark && output.length > start) {
+      next.push({ start, end: output.length, active: segment.mark === "active" });
+    }
+  }
+  return { text: output, marks: next.length ? next : undefined };
+}
 function rawOffsetForNormalized(raw, offset) {
   let normalized = 0;
   let index = 0;
@@ -2489,16 +2522,14 @@ function flattenInline(inlines, ctx) {
   const findRanges = ctx.find;
   const trackingFind = findRanges !== undefined;
   let searchOffset = 0;
-  function emitText(text, fg, attributes, href, searchable = true) {
-    const atom = { type: "text", text, fg, attributes, href };
-    if (!searchable)
-      atom.searchable = false;
+  function emitText(text, fg, attributes, href, searchable = true, uppercase = false) {
+    let marks;
     if (trackingFind && searchable) {
       const normalizedLength = normalizeFindText(text).length;
       const start = searchOffset;
       const end = start + normalizedLength;
       if (findRanges.length) {
-        const marks = [];
+        const nextMarks = [];
         for (const range of findRanges) {
           if (range.end <= start || range.start >= end)
             continue;
@@ -2507,16 +2538,27 @@ function flattenInline(inlines, ctx) {
           const markStart = rawOffsetForNormalized(text, localStart);
           const markEnd = rawOffsetForNormalized(text, localEnd);
           if (markEnd > markStart)
-            marks.push({ start: markStart, end: markEnd, active: range.active });
+            nextMarks.push({ start: markStart, end: markEnd, active: range.active });
         }
-        if (marks.length)
-          atom.marks = marks;
+        if (nextMarks.length)
+          marks = nextMarks;
       }
       searchOffset = end;
     }
+    let atomText = text;
+    if (uppercase) {
+      const transformed = uppercaseWithMarks(text, marks);
+      atomText = transformed.text;
+      marks = transformed.marks;
+    }
+    const atom = { type: "text", text: atomText, fg, attributes, href };
+    if (!searchable)
+      atom.searchable = false;
+    if (marks?.length)
+      atom.marks = marks;
     out.push(atom);
   }
-  function walk(list, attr, link) {
+  function walk(list, attr, link, uppercase = false) {
     for (const node of list) {
       if (node.type === "text") {
         let fg = ctx.theme.markdown.text;
@@ -2531,7 +2573,7 @@ function flattenInline(inlines, ctx) {
         else if (attr & TextAttributes2.ITALIC && !ctx.heading && !quote)
           fg = ctx.theme.markdown.emphasis;
         if (node.text)
-          emitText(node.text, fg, baseAttr | attr | (link ? TextAttributes2.UNDERLINE : 0), link?.href);
+          emitText(node.text, fg, baseAttr | attr | (link ? TextAttributes2.UNDERLINE : 0), link?.href, true, uppercase);
         continue;
       }
       if (node.type === "code") {
@@ -2582,7 +2624,8 @@ function flattenInline(inlines, ctx) {
       }
     }
   }
-  walk(inlines, baseAttr, linkCtx);
+  const headingUppercase = ctx.heading ? ctx.headings[ctx.heading.level]?.uppercase === true : false;
+  walk(inlines, baseAttr, linkCtx, headingUppercase);
   return out;
 }
 function toTableChunks(inlines, theme, headings, hyperlinks = true, find) {
@@ -2654,6 +2697,9 @@ function applyFindToCodeChunks(chunks, sourceRanges, ranges, colors) {
   }
   return result;
 }
+function findSignature2(ranges, colors) {
+  return `${colors.match.toInts().join(",")}|${colors.active.toInts().join(",")}|${ranges.map((range) => `${range.start}:${range.end}:${range.active ? 1 : 0}`).join(",")}`;
+}
 function resolveCodeFiletype(language) {
   const token = language?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
   return token === "jsonc" ? "json" : infoStringToFiletype(language ?? "");
@@ -2667,21 +2713,34 @@ function CodeBlock(props) {
       renderer.idle().then(() => owned.destroy());
   });
   let codeRef;
-  const updateHandler = () => {
+  let appliedSignature;
+  const syncFindHandler = () => {
     if (!codeRef)
       return;
+    const ranges = props.find?.();
+    const colors = ranges?.length ? resolveFindTheme(props.theme) : undefined;
+    const signature = ranges?.length && colors ? findSignature2(ranges, colors) : "";
+    if (signature === appliedSignature)
+      return;
+    appliedSignature = signature;
+    if (!ranges?.length) {
+      if (codeRef.onChunks !== undefined)
+        codeRef.onChunks = undefined;
+      return;
+    }
     const handler = (chunks, context) => {
-      const ranges = props.find?.();
-      if (!ranges?.length)
+      const currentRanges = props.find?.();
+      if (!currentRanges?.length)
         return chunks;
-      return applyFindToCodeChunks(chunks, context.sourceRanges, ranges, resolveFindTheme(props.theme));
+      return applyFindToCodeChunks(chunks, context.sourceRanges, currentRanges, resolveFindTheme(props.theme));
     };
     codeRef.onChunks = handler;
   };
   createEffect2(() => {
-    props.find?.();
-    resolveFindTheme(props.theme);
-    updateHandler();
+    const ranges = props.find?.();
+    if (ranges?.length)
+      resolveFindTheme(props.theme);
+    syncFindHandler();
   });
   return (() => {
     var _el$ = _$createElement3("box"), _el$2 = _$createElement3("code");
@@ -2695,14 +2754,15 @@ function CodeBlock(props) {
     _$setProp3(_el$, "paddingRight", 1);
     _$use((renderable) => {
       codeRef = renderable;
-      updateHandler();
+      appliedSignature = undefined;
+      syncFindHandler();
     }, _el$2);
     _$setProp3(_el$2, "conceal", false);
     _$setProp3(_el$2, "drawUnstyledText", true);
     _$setProp3(_el$2, "streaming", false);
     _$setProp3(_el$2, "width", "100%");
     _$effect2((_p$) => {
-      var _v$ = frameBorderColor(props.theme), _v$2 = props.content, _v$3 = resolveCodeFiletype(props.language) ?? "plaintext", _v$4 = props.syntaxStyle ?? owned, _v$5 = props.theme.markdown.codeBlock, _v$6 = props.theme.background.base;
+      var _v$ = frameBorderColor(props.theme), _v$2 = props.content, _v$3 = resolveCodeFiletype(props.language) ?? (props.find?.()?.length ? "plaintext" : undefined), _v$4 = props.syntaxStyle ?? owned, _v$5 = props.theme.markdown.codeBlock, _v$6 = props.theme.background.base;
       _v$ !== _p$.e && (_p$.e = _$setProp3(_el$, "borderColor", _v$, _p$.e));
       _v$2 !== _p$.t && (_p$.t = _$setProp3(_el$2, "content", _v$2, _p$.t));
       _v$3 !== _p$.a && (_p$.a = _$setProp3(_el$2, "filetype", _v$3, _p$.a));
@@ -3298,12 +3358,11 @@ function StyledSegment(props) {
       const chunks = [];
       const colors = atom.marks?.length ? resolveFindTheme(props.theme) : undefined;
       for (const segment of splitTextByMarks(atom.text, atom.marks)) {
-        const text = props.uppercase ? segment.text.toUpperCase() : segment.text;
-        if (!text)
+        if (!segment.text)
           continue;
         chunks.push({
           __isChunk: true,
-          text,
+          text: segment.text,
           fg: atom.fg,
           attributes: atom.attributes,
           ...atom.href ? {
@@ -3361,7 +3420,6 @@ function InlineFlow(props) {
   const scale = createMemo3(() => mosaicScale(props.graphics.protocol()));
   const prefixWidth = () => props.prefix?.(0).length ?? 0;
   const columns = () => Math.max(1, props.columns - prefixWidth());
-  const uppercase = () => props.heading ? props.headings[props.heading.level]?.uppercase === true : false;
   const lines = createMemo3(() => layoutAtoms(atoms(), columns(), (content) => {
     const image = images().get(content);
     if (!image)
@@ -3452,9 +3510,6 @@ function InlineFlow(props) {
                 },
                 get textRow() {
                   return line.textRow;
-                },
-                get uppercase() {
-                  return uppercase();
                 },
                 get theme() {
                   return props.theme;

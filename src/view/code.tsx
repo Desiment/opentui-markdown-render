@@ -1,4 +1,4 @@
-import { infoStringToFiletype, type CodeRenderable, type OnChunksCallback, type SyntaxStyle, type TextChunk } from "@opentui/core"
+import { infoStringToFiletype, type CodeRenderable, type OnChunksCallback, type RGBA, type SyntaxStyle, type TextChunk } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createEffect, onCleanup } from "solid-js"
 import { generateSyntax } from "../theme/syntax"
@@ -22,7 +22,7 @@ function applyFindToCodeChunks(
   chunks: TextChunk[],
   sourceRanges: readonly { readonly start: number; readonly end: number }[] | undefined,
   ranges: readonly FindFlowRange[],
-  colors: { readonly match: import("@opentui/core").RGBA; readonly active: import("@opentui/core").RGBA },
+  colors: { readonly match: RGBA; readonly active: RGBA },
 ): TextChunk[] {
   if (!ranges.length) return chunks
   const result: TextChunk[] = []
@@ -53,6 +53,12 @@ function applyFindToCodeChunks(
   return result
 }
 
+function findSignature(ranges: readonly FindFlowRange[], colors: { readonly match: RGBA; readonly active: RGBA }): string {
+  return `${colors.match.toInts().join(",")}|${colors.active.toInts().join(",")}|${
+    ranges.map((range) => `${range.start}:${range.end}:${range.active ? 1 : 0}`).join(",")
+  }`
+}
+
 export function resolveCodeFiletype(language: string | null) {
   const token = language?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? ""
   return token === "jsonc" ? "json" : infoStringToFiletype(language ?? "")
@@ -66,21 +72,31 @@ export function CodeBlock(props: CodeBlockProps) {
     if (owned) void renderer.idle().then(() => owned.destroy())
   })
   let codeRef: CodeRenderable | undefined
-  const updateHandler = () => {
+  let appliedSignature: string | undefined
+  const syncFindHandler = () => {
     if (!codeRef) return
+    const ranges = props.find?.()
+    const colors = ranges?.length ? resolveFindTheme(props.theme) : undefined
+    const signature = ranges?.length && colors ? findSignature(ranges, colors) : ""
+    if (signature === appliedSignature) return
+    appliedSignature = signature
+    if (!ranges?.length) {
+      if (codeRef.onChunks !== undefined) codeRef.onChunks = undefined
+      return
+    }
     const handler: OnChunksCallback = (chunks, context) => {
-      const ranges = props.find?.()
-      if (!ranges?.length) return chunks
-      return applyFindToCodeChunks(chunks, context.sourceRanges, ranges, resolveFindTheme(props.theme))
+      const currentRanges = props.find?.()
+      if (!currentRanges?.length) return chunks
+      return applyFindToCodeChunks(chunks, context.sourceRanges, currentRanges, resolveFindTheme(props.theme))
     }
     codeRef.onChunks = handler
   }
   createEffect(() => {
-    // Reassigning the handler invalidates OpenTUI's async highlight pass so
-    // find marks follow query and active-match changes after highlighting.
-    props.find?.()
-    resolveFindTheme(props.theme)
-    updateHandler()
+    // Reassigning the handler only when this block's ranges or colours change
+    // keeps unrelated code blocks on the simple non-find highlighting path.
+    const ranges = props.find?.()
+    if (ranges?.length) resolveFindTheme(props.theme)
+    syncFindHandler()
   })
   return (
     <box
@@ -96,10 +112,11 @@ export function CodeBlock(props: CodeBlockProps) {
       <code
         ref={(renderable) => {
           codeRef = renderable
-          updateHandler()
+          appliedSignature = undefined
+          syncFindHandler()
         }}
         content={props.content}
-        filetype={resolveCodeFiletype(props.language) ?? "plaintext"}
+        filetype={resolveCodeFiletype(props.language) ?? (props.find?.()?.length ? "plaintext" : undefined)}
         syntaxStyle={props.syntaxStyle ?? owned!}
         fg={props.theme.markdown.codeBlock}
         bg={props.theme.background.base}

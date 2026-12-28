@@ -90,6 +90,19 @@ describe("heading configuration", () => {
     expect(spanWithText(setup, "#")).toBeDefined()
   })
 
+  test("expanded uppercase heading text is measured for layout", async () => {
+    const setup = await renderDocument("# straße\n", { headings: { levels: { "1": { uppercase: true } } } })
+    expect(setup.captureCharFrame()).toContain("# STRASSE")
+    expect(spanWithText(setup, "STRASSE")).toBeDefined()
+  })
+
+  test("uppercase only changes direct heading text children", async () => {
+    const setup = await renderDocument("# a *b* `c` [d](https://x.test)\n", {
+      headings: { levels: { "1": { uppercase: true } } },
+    })
+    expect(setup.captureCharFrame()).toContain("A b c d (https://x.test)")
+  })
+
   test("a level that the config file does not mention keeps the bundled look", async () => {
     const setup = await renderDocument("## Two\n", { headings: { levels: { "1": { underline: false } } } })
     expect(spanWithText(setup, "Two")?.attributes).toBe(TextAttributes.BOLD)
