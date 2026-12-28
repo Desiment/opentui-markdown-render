@@ -2,6 +2,7 @@ import { parseColor, TextAttributes, TextTableRenderable, type RenderContext, ty
 import { extend } from "@opentui/solid"
 import { resolveTableOptions, type ResolvedTableOptions } from "../core/tables"
 import type { Block } from "../core/document"
+import type { FindFlowRange } from "../core/find"
 import { ScrollableTableRenderable } from "./table"
 import { toTableChunks } from "./inline-style"
 import type { HeadingStyles } from "../headings"
@@ -83,9 +84,10 @@ export function TableBlock(props: {
   headings: HeadingStyles
   hyperlinks?: boolean
   surface?: () => string
+  find?: (owner: object) => readonly FindFlowRange[] | undefined
 }) {
   const cell = (inlines: readonly import("../core/document").Inline[], header: boolean): TextChunk[] => {
-    const chunks = toTableChunks(inlines, props.theme, props.headings, props.hyperlinks)
+    const chunks = toTableChunks(inlines, props.theme, props.headings, props.hyperlinks, props.find?.(inlines))
     if (!header) return chunks
     return chunks.map((chunk) => ({ ...chunk, fg: props.theme.markdown.heading, attributes: TextAttributes.BOLD }))
   }

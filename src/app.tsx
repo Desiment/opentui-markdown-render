@@ -5,7 +5,7 @@ import { resolveHeadingStyles } from "./headings"
 import { rgbaToHex } from "./math"
 import { loadRendererConfig, resolveConfiguredTheme, resolveConfiguredLayout } from "./config"
 import type { ImagesConfig, MarkdownConfig, ThemeModeSetting } from "./config"
-import { parseDocument, type Document, type FrameConfig, type TablesConfig, type UnitInfo } from "./core"
+import { parseDocument, type Document, type FindHighlight, type FrameConfig, type TablesConfig, type UnitInfo } from "./core"
 import { MarkdownFrame } from "./view/frame"
 import { DocumentView, type RenderUnit } from "./view/document"
 import type { Theme } from "./theme/types"
@@ -52,6 +52,9 @@ export type MarkdownRendererCommonProps = {
   // A host-owned unit state such as a review selection can replace the surface
   // painted by text rows and rasterized media inside that unit.
   readonly unitSurface?: (info: Accessor<UnitInfo>) => string | undefined
+  // A literal substring query and optional active match reference. The host
+  // gets match references from findDocumentText.
+  readonly find?: FindHighlight | (() => FindHighlight | undefined)
 }
 
 // The renderer takes either Markdown text or a document the host already parsed.
@@ -158,6 +161,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
   // The look of the heading levels is a configuration of its own: the colours
   // come from the theme, the attributes and the spacing from the config file.
   const headings = createMemo(() => resolveHeadingStyles(config().headings))
+  const find = createMemo<FindHighlight | undefined>(() => typeof props.find === "function" ? props.find() : props.find)
   const syntaxStyle = createMemo(() => {
     const nativeScene = (renderer as CliRenderer & { readonly nativeScene?: object }).nativeScene
     return generateSyntax(theme(), headings(), theme().markdown.codeBlock, nativeScene)
@@ -194,6 +198,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
               onDiagnostic={props.onDiagnostic}
               renderUnit={props.renderUnit}
               unitSurface={props.unitSurface}
+              find={find}
             />
           </MarkdownFrame>
         </box>
