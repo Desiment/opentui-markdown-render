@@ -1259,7 +1259,7 @@ function mergeMarkdownTheme(base, override) {
 }
 
 // src/theme/load.ts
-import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync, statSync as statSync2 } from "fs";
+import { existsSync as existsSync2, readFileSync as readFileSync2, statSync as statSync2 } from "fs";
 import os2 from "os";
 import path3 from "path";
 var bundledThemeNames = ["light"];
@@ -1810,7 +1810,7 @@ function MarkdownFrame(props) {
 }
 
 // src/view/document.tsx
-import { insertNode as _$insertNode3 } from "@opentui/solid";
+import { insertNode as _$insertNode4 } from "@opentui/solid";
 import { memo as _$memo5 } from "@opentui/solid";
 import { effect as _$effect6 } from "@opentui/solid";
 import { insert as _$insert6 } from "@opentui/solid";
@@ -2158,6 +2158,7 @@ function disposeMedia(media) {
 
 // src/view/code.tsx
 import { effect as _$effect2 } from "@opentui/solid";
+import { insertNode as _$insertNode2 } from "@opentui/solid";
 import { setProp as _$setProp3 } from "@opentui/solid";
 import { createElement as _$createElement3 } from "@opentui/solid";
 import { infoStringToFiletype } from "@opentui/core";
@@ -2252,25 +2253,35 @@ function CodeBlock(props) {
       renderer.idle().then(() => owned.destroy());
   });
   return (() => {
-    var _el$ = _$createElement3("code");
-    _$setProp3(_el$, "conceal", false);
-    _$setProp3(_el$, "drawUnstyledText", true);
-    _$setProp3(_el$, "streaming", false);
+    var _el$ = _$createElement3("box"), _el$2 = _$createElement3("code");
+    _$insertNode2(_el$, _el$2);
     _$setProp3(_el$, "width", "100%");
+    _$setProp3(_el$, "flexDirection", "column");
+    _$setProp3(_el$, "flexShrink", 0);
+    _$setProp3(_el$, "border", true);
+    _$setProp3(_el$, "borderStyle", "rounded");
+    _$setProp3(_el$, "paddingLeft", 1);
+    _$setProp3(_el$, "paddingRight", 1);
+    _$setProp3(_el$2, "conceal", false);
+    _$setProp3(_el$2, "drawUnstyledText", true);
+    _$setProp3(_el$2, "streaming", false);
+    _$setProp3(_el$2, "width", "100%");
     _$effect2((_p$) => {
-      var _v$ = props.content, _v$2 = resolveCodeFiletype(props.language), _v$3 = props.syntaxStyle ?? owned, _v$4 = props.theme.markdown.codeBlock, _v$5 = props.theme.background.base;
-      _v$ !== _p$.e && (_p$.e = _$setProp3(_el$, "content", _v$, _p$.e));
-      _v$2 !== _p$.t && (_p$.t = _$setProp3(_el$, "filetype", _v$2, _p$.t));
-      _v$3 !== _p$.a && (_p$.a = _$setProp3(_el$, "syntaxStyle", _v$3, _p$.a));
-      _v$4 !== _p$.o && (_p$.o = _$setProp3(_el$, "fg", _v$4, _p$.o));
-      _v$5 !== _p$.i && (_p$.i = _$setProp3(_el$, "bg", _v$5, _p$.i));
+      var _v$ = frameBorderColor(props.theme), _v$2 = props.content, _v$3 = resolveCodeFiletype(props.language), _v$4 = props.syntaxStyle ?? owned, _v$5 = props.theme.markdown.codeBlock, _v$6 = props.theme.background.base;
+      _v$ !== _p$.e && (_p$.e = _$setProp3(_el$, "borderColor", _v$, _p$.e));
+      _v$2 !== _p$.t && (_p$.t = _$setProp3(_el$2, "content", _v$2, _p$.t));
+      _v$3 !== _p$.a && (_p$.a = _$setProp3(_el$2, "filetype", _v$3, _p$.a));
+      _v$4 !== _p$.o && (_p$.o = _$setProp3(_el$2, "syntaxStyle", _v$4, _p$.o));
+      _v$5 !== _p$.i && (_p$.i = _$setProp3(_el$2, "fg", _v$5, _p$.i));
+      _v$6 !== _p$.n && (_p$.n = _$setProp3(_el$2, "bg", _v$6, _p$.n));
       return _p$;
     }, {
       e: undefined,
       t: undefined,
       a: undefined,
       o: undefined,
-      i: undefined
+      i: undefined,
+      n: undefined
     });
     return _el$;
   })();
@@ -3068,7 +3079,7 @@ import { memo as _$memo3 } from "@opentui/solid";
 import { createComponent as _$createComponent3 } from "@opentui/solid";
 import { effect as _$effect5 } from "@opentui/solid";
 import { createTextNode as _$createTextNode2 } from "@opentui/solid";
-import { insertNode as _$insertNode2 } from "@opentui/solid";
+import { insertNode as _$insertNode3 } from "@opentui/solid";
 import { setProp as _$setProp6 } from "@opentui/solid";
 import { createElement as _$createElement6 } from "@opentui/solid";
 import { createResource as createResource3, createSignal as createSignal4, Match as Match2, Switch as Switch2 } from "solid-js";
@@ -3136,7 +3147,7 @@ function DisplayMath(props) {
           },
           get children() {
             var _el$2 = _$createElement6("text");
-            _$insertNode2(_el$2, _$createTextNode2(`Rendering math...`));
+            _$insertNode3(_el$2, _$createTextNode2(`Rendering math...`));
             _$setProp6(_el$2, "alignSelf", "center");
             _$effect5((_$p) => _$setProp6(_el$2, "fg", props.theme().text.muted, _$p));
             return _el$2;
@@ -3147,14 +3158,14 @@ function DisplayMath(props) {
           },
           get children() {
             var _el$4 = _$createElement6("box"), _el$5 = _$createElement6("text"), _el$7 = _$createElement6("text"), _el$8 = _$createElement6("text");
-            _$insertNode2(_el$4, _el$5);
-            _$insertNode2(_el$4, _el$7);
-            _$insertNode2(_el$4, _el$8);
+            _$insertNode3(_el$4, _el$5);
+            _$insertNode3(_el$4, _el$7);
+            _$insertNode3(_el$4, _el$8);
             _$setProp6(_el$4, "flexDirection", "column");
             _$setProp6(_el$4, "border", ["left"]);
             _$setProp6(_el$4, "paddingLeft", 1);
             _$setProp6(_el$4, "alignSelf", "center");
-            _$insertNode2(_el$5, _$createTextNode2(`Could not render TeX; showing source`));
+            _$insertNode3(_el$5, _$createTextNode2(`Could not render TeX; showing source`));
             _$setProp6(_el$7, "wrapMode", "word");
             _$insert4(_el$7, error);
             _$setProp6(_el$8, "wrapMode", "word");
@@ -3180,7 +3191,7 @@ function DisplayMath(props) {
           },
           get children() {
             var _el$9 = _$createElement6("box"), _el$0 = _$createElement6("image");
-            _$insertNode2(_el$9, _el$0);
+            _$insertNode3(_el$9, _el$0);
             _$setProp6(_el$9, "width", "100%");
             _$setProp6(_el$9, "flexShrink", 0);
             _$setProp6(_el$9, "alignItems", "center");
@@ -13308,7 +13319,7 @@ function DocumentView(props) {
           fg: props.theme.text.muted
         }] : undefined) : childIndex() === 0 ? (() => {
           var _el$7 = _$createElement8("box"), _el$8 = _$createElement8("text");
-          _$insertNode3(_el$7, _el$8);
+          _$insertNode4(_el$7, _el$8);
           _$setProp8(_el$7, "flexDirection", "row");
           _$setProp8(_el$7, "width", "100%");
           _$setProp8(_el$7, "flexShrink", 0);
@@ -13625,70 +13636,6 @@ function MarkdownRenderer(props) {
     return _el$;
   })();
 }
-// src/cli.ts
-var cliUsage = `Usage: otmd [options] [file]
-
-Render a Markdown file in the terminal. Use - to read Markdown from stdin.
-
-Options:
-  -c, --config <path>  Load a specific JSON/JSONC config file
-      --no-config      Disable automatic config discovery
-  -h, --help           Show this help
-  -v, --version        Show the package version
-
-Viewer keys:
-  c                     Open or close runtime configuration
-  q                     Ask to quit
-  Ctrl+C                Quit immediately
-`;
-function parseCliArgs(args) {
-  let configPath;
-  let discoverConfig = true;
-  let file;
-  for (let index = 0;index < args.length; index++) {
-    const argument = args[index];
-    if (argument === "--") {
-      if (file !== undefined || index + 1 >= args.length)
-        throw new Error("Expected one Markdown file after --");
-      file = args[++index];
-      continue;
-    }
-    if (argument === "-h" || argument === "--help")
-      return { kind: "help" };
-    if (argument === "-v" || argument === "--version")
-      return { kind: "version" };
-    if (argument === "--no-config") {
-      discoverConfig = false;
-      continue;
-    }
-    if (argument === "-") {
-      if (file !== undefined)
-        throw new Error("Only one Markdown file can be rendered");
-      file = argument;
-      continue;
-    }
-    if (argument === "-c" || argument === "--config") {
-      const value = args[++index];
-      if (!value)
-        throw new Error(`${argument} requires a path`);
-      configPath = value;
-      continue;
-    }
-    if (argument.startsWith("--config=")) {
-      const value = argument.slice("--config=".length);
-      if (!value)
-        throw new Error("--config requires a path");
-      configPath = value;
-      continue;
-    }
-    if (argument.startsWith("-"))
-      throw new Error(`Unknown option: ${argument}`);
-    if (file !== undefined)
-      throw new Error("Only one Markdown file can be rendered");
-    file = argument;
-  }
-  return { kind: "run", file, configPath, discoverConfig };
-}
 // src/statusline.tsx
 import { effect as _$effect8 } from "@opentui/solid";
 import { insert as _$insert8 } from "@opentui/solid";
@@ -13854,7 +13801,6 @@ export {
   StatusLine,
   bundledThemeNames,
   clearMathCache,
-  cliUsage,
   configFilenames,
   createDocumentLayout,
   defaultHeadingStyles,
@@ -13888,7 +13834,6 @@ export {
   mergeTheme,
   mixColors,
   mosaicScale,
-  parseCliArgs,
   parseConfig,
   parseDocument,
   renderMath,
