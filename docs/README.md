@@ -1,6 +1,6 @@
 # Documentation
 
-This directory contains the long-form documentation for `opentui-markdown-render`. The root [README](../README.md) is intentionally a product overview and a quick entry point; this directory contains the details needed to integrate, configure, extend, and maintain the renderer.
+This directory contains the long-form documentation for `opentui-markdown-render`. The root [README](../README.md) is intentionally a product overview and a quick entry point; this directory contains the details needed to integrate, configure, extend, and maintain the renderer. The standalone `otmd` viewer and CLI live in the separate `opentui-markdown-reader` package, which composes this renderer.
 
 ## Choose a path
 

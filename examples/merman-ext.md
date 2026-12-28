@@ -5,8 +5,8 @@ exercise the bundled terminal-oriented Mermaid layout engine with crowded
 relationships, long labels and recovery paths. Some fixtures use generic
 software names on purpose: the suite is a layout stress test, not a literal
 vehicle specification. It is split into vehicle-model cases and edge cases for
-the other six diagram families. Scroll to compare; `c` opens the settings panel
-and `q` confirms exit.
+the other six diagram families. Scroll to compare; the standalone `otmd`
+viewer opens its settings panel with `c` and asks to quit with `q`.
 
 ## Part I: Vehicle-model stress cases
 

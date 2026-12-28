@@ -24,11 +24,13 @@ Terminal UIs usually have to choose between displaying Markdown as plain text an
 
 The renderer uses OpenTUI primitives rather than OpenTUI's built-in Markdown parser. Math is rasterized by the native addon using MiTeX and Typst; the renderer does not start a system LaTeX or Typst process.
 
+The standalone `otmd` terminal viewer and CLI live in the separate [`opentui-markdown-reader`](https://www.npmjs.com/package/opentui-markdown-reader) package, which composes this library.
+
 ## See it in action
 
-### Live themes and configuration
+### Themes and layout configuration
 
-Press `c` in the demo or `otmd` to switch between light, dark, and Solarized themes and to adjust frame, table, and class-diagram layout without restarting the viewer.
+Themes, heading styles, frames, tables, and class-diagram layout are configured through JSON/JSONC files and runtime props. The standalone `otmd` viewer adds a live configuration panel for switching light, dark, and Solarized themes and adjusting layout without restarting.
 
 ![Switching themes and layout settings from the OpenTUI configuration panel](assets/themes.gif)
 
@@ -52,9 +54,9 @@ Local assets are decoded below the configured asset root, fitted to terminal cel
 
 ## Quick start
 
-### Try the standalone demo
+### Try the repository demo
 
-The repository contains a viewer and focused Markdown fixtures. The demo needs Bun, and the native math addon needs a Rust toolchain when building locally.
+The repository contains a minimal library-host demo and focused Markdown fixtures. The demo needs Bun, and the native math addon needs a Rust toolchain when building locally.
 
 ```sh
 bun install
@@ -73,36 +75,22 @@ bun run demo:images
 bun run demo:frame
 ```
 
-Press `c` to open the configuration panel. Use Up/Down (or `j`/`k`) to select an option and Left/Right (or `h`/`l`) to change it. Press `q` to open the exit confirmation. The demo's runtime changes are not written to the JSONC file.
+The example host mounts `MarkdownRenderer` inside a scrollbox, loads `examples/opentui-markdown-render.jsonc`, and shows a status line with the file name, theme mode, graphics protocol, cell dimensions, and scroll position. Press `q` or `Ctrl+C` to exit. The example is intentionally minimal; the standalone `otmd` viewer in `opentui-markdown-reader` adds the runtime configuration panel, quit confirmation, and clipboard selection copy.
 
 See [Examples and demo fixtures](examples/README.md) for the complete fixture matrix and [Getting started](docs/getting-started.md) for a step-by-step walkthrough.
 
-### Install the `otmd` CLI
+### Standalone `otmd` viewer
 
-The package also provides `otmd`, a terminal Markdown viewer. npm can install the
-package globally, but Bun is still required at runtime because the CLI executes
-TypeScript and uses the Bun native addon loader:
+The standalone terminal viewer and CLI are provided by the separate `opentui-markdown-reader` package, not by this library package:
 
 ```sh
-npm install -g opentui-markdown-render
-# or: bun add -g opentui-markdown-render
+npm install -g opentui-markdown-reader
+# or: bun add -g opentui-markdown-reader
 
-otmd --version
 otmd README.md
-cat README.md | otmd -
 ```
 
-Use `otmd --help` for options such as `--config` and `--no-config`. The current
-native math prebuild targets Linux x64 with glibc; other platforms keep readable
-math source when the addon is unavailable.
-
-The installed CLI uses the same interactive viewer as the repository demos.
-Press `c` for runtime theme, frame, table, and Mermaid settings; press `q` for
-exit confirmation, or `Ctrl+C` to exit immediately. Runtime changes are not
-written to the JSON/JSONC configuration file. Selecting text with the mouse
-copies it on release when the host or terminal clipboard is available. The
-terminal's `Ctrl+Shift+C` operates on the terminal's own selection, not the
-viewer's; check the status line for clipboard availability.
+Bun is still required at runtime. See the `opentui-markdown-reader` package for CLI options, viewer controls, clipboard handling, and standalone configuration notes.
 
 ### Install in an OpenTUI application
 
@@ -125,14 +113,15 @@ $XDG_CONFIG_HOME/otmd/config.jsonc  # or ~/.config when XDG_CONFIG_HOME is unset
 $XDG_CONFIG_HOME/otmd/config.json
 ```
 
-Pass `--config PATH` to `otmd` or `configPath` to `MarkdownRenderer` to select a
-file explicitly. Embedded hosts can pass `discoverConfig={false}` when they own
-configuration themselves.
+Pass `configPath` to `MarkdownRenderer` (or `--config PATH` to the standalone
+`otmd` CLI from `opentui-markdown-reader`) to select a file explicitly. Embedded
+hosts can pass `discoverConfig={false}` when they own configuration themselves.
 
-Themes are complete JSON/JSONC files. The CLI ships only `light`; other themes
-remain as JSON files in the repository. Copy one to
+Themes are complete JSON/JSONC files. The published renderer package ships only
+`light`; other themes remain as JSON files in the repository. Copy one to
 `$XDG_CONFIG_HOME/otmd/themes` (or `~/.config/otmd/themes` when XDG is unset),
-then select it in the `c` panel or with:
+then select it with the configuration below (the standalone `otmd` viewer also
+lists valid user themes in its configuration panel):
 
 ```jsonc
 {

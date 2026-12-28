@@ -79,7 +79,7 @@ frame: frame prop > config.frame > defaults
 tables: tables prop > config.tables > defaults
 ```
 
-`config` replaces file discovery entirely; `discoverConfig={false}` prevents automatic discovery but an explicit `configPath` is still loaded. In the demo, opening the panel with `c` changes session state, not the JSONC file. A `theme` prop is already a resolved theme and wins over both the file and `themeMode`.
+`config` replaces file discovery entirely; `discoverConfig={false}` prevents automatic discovery but an explicit `configPath` is still loaded. In the standalone `otmd` viewer from `opentui-markdown-reader`, opening the panel with `c` changes session state, not the JSONC file. A `theme` prop is already a resolved theme and wins over both the file and `themeMode`.
 
 If a setting is invalid in a file, validation discards it and keeps valid siblings. Attach `onDiagnostic` or inspect stderr. Passing a ready TypeScript `config` prop skips the JSONC parser/validator, so the host must construct supported values itself.
 

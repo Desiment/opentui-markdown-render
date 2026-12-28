@@ -3,7 +3,8 @@
 Every diagram family Kestrel can draw, presented through the KST-118 scenario.
 The operational examples are mixed with a few deliberately generic syntax
 fixtures, because this page is also a renderer reference. Scroll to compare;
-`c` opens the configuration panel to switch themes and `q` asks to quit.
+the standalone `otmd` viewer opens its configuration panel with `c` and asks
+to quit with `q`, while this repository demo exits with `q` or `Ctrl+C`.
 
 ## The evidence pipeline
 
