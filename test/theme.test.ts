@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
-import { defaultTheme, generateSyntax, loadTheme, mergeTheme, resolveTheme } from "../src/theme"
+import { defaultTheme, deriveFindTheme, generateSyntax, loadTheme, mergeTheme, mixColors, resolveFindTheme, resolveTheme } from "../src/theme"
 import { bundledThemeNames } from "../src/theme/load"
 import { defaultHeadingStyles } from "../src/headings"
 import type { Theme } from "../src/theme"
@@ -62,6 +62,51 @@ describe("theme resolution", () => {
   test("uses the override mode when the setting is auto", () => {
     const theme = mergeTheme(defaultTheme("dark"), { mode: "light" })
     expect(theme.mode).toBe("light")
+  })
+
+  test("presets define find colours and host overrides merge over them", () => {
+    for (const preset of ["light", "dark", "solarized-light", "solarized-dark"] as const) {
+      expect(defaultTheme(preset).find).toBeDefined()
+    }
+    const merged = mergeTheme(defaultTheme("dark"), { find: { match: "#112233", active: "#445566" } })
+    expect(merged.find?.match.toInts()).toEqual([17, 34, 51, 255])
+    expect(merged.find?.active.toInts()).toEqual([68, 85, 102, 255])
+  })
+
+  test("a hand-built theme without find colours derives them from accent and surface", () => {
+    const { find: _omitted, ...handBuilt } = defaultTheme("dark")
+    const derived = deriveFindTheme(handBuilt)
+    expect(derived.match).toEqual(mixColors(handBuilt.accent, handBuilt.background.base, 0.24))
+    expect(derived.active).toEqual(mixColors(handBuilt.accent, handBuilt.background.base, 0.46))
+    expect(resolveFindTheme(handBuilt)).toEqual(derived)
+    expect(resolveFindTheme(defaultTheme("dark"))).toEqual(defaultTheme("dark").find!)
+  })
+
+  test("accent and background overrides recompute preset find colours unless overridden", () => {
+    const red = RGBA.fromHex("#ff0000")
+    const accented = resolveTheme({ mode: "dark", override: { accent: "#ff0000" } })
+    expect(accented.find?.match).toEqual(mixColors(red, accented.background.base, 0.24))
+    expect(accented.find?.active).toEqual(mixColors(red, accented.background.base, 0.46))
+
+    const background = RGBA.fromHex("#000000")
+    const surfaced = resolveTheme({ mode: "light", override: { background: { base: "#000000" } } })
+    expect(surfaced.find?.match).toEqual(mixColors(surfaced.accent, background, 0.2))
+    expect(surfaced.find?.active).toEqual(mixColors(surfaced.accent, background, 0.38))
+
+    const explicit = resolveTheme({ mode: "dark", override: { accent: "#ff0000", find: { match: "#112233" } } })
+    expect(explicit.find?.match.toInts()).toEqual([17, 34, 51, 255])
+    expect(explicit.find?.active).toEqual(mixColors(red, explicit.background.base, 0.46))
+
+    const custom = mergeTheme({
+      ...defaultTheme("dark"),
+      find: { match: RGBA.fromHex("#010203"), active: RGBA.fromHex("#040506") },
+    }, { accent: "#ff0000" })
+    expect(custom.find?.match.toInts()).toEqual([1, 2, 3, 255])
+    expect(custom.find?.active.toInts()).toEqual([4, 5, 6, 255])
+
+    const chained = resolveTheme({ mode: "dark", override: { accent: "#00ff00" } })
+    const merged = mergeTheme(accented, { accent: "#00ff00" })
+    expect(merged.find).toEqual(chained.find)
   })
 
   test("colours list markers as body text", async () => {
@@ -130,6 +175,7 @@ describe("solarized presets", () => {
         }
       }
       check(theme)
+      expect(theme.find).toBeDefined()
       expect(new Set(theme.markdown.headingLevels.map((color) => color.toInts().join(","))).size).toBe(1)
     }
   })

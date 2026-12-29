@@ -1,17 +1,20 @@
-import { createMemo, For, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, For, type Accessor, type JSX } from "solid-js"
 import stringWidth from "string-width"
-import { type SyntaxStyle, type TextChunk } from "@opentui/core"
+import { StyledText, type SyntaxStyle, type TextChunk, type TextRenderable } from "@opentui/core"
 import { assertNever, type Block, type Document, type ListItem, type UnitInfo } from "../core/document"
+import { buildFindPlan, type FindFlowRange, type FindHighlight, type FindPlan } from "../core/find"
 import type { ResolvedTableOptions } from "../core/tables"
 import type { ImagesConfig, MermaidConfig } from "../config/types"
 import type { CanvasGraphics } from "../graphics"
 import { headingLevels, type HeadingStyles } from "../headings"
 import { LocalImage } from "../media"
+import { resolveFindTheme } from "../theme/colors"
 import type { Theme } from "../theme/types"
 import { CodeBlock } from "./code"
 import { reconcileSlots, type Slot } from "./document-slots"
 import { TableBlock } from "./document-table"
 import { InlineFlow } from "./inline-flow"
+import { splitTextByMarks } from "./inline-style"
 import { DisplayMath } from "./math"
 import { MermaidDiagramView } from "./mermaid"
 
@@ -35,11 +38,44 @@ export type DocumentViewProps = {
   onDiagnostic?: (diagnostic: { level: "warning" | "error"; message: string }) => void
   renderUnit?: RenderUnit
   unitSurface?: (info: Accessor<UnitInfo>) => string | undefined
+  find?: () => FindHighlight | undefined
 }
 
 function listMarker(list: ListBlock, index: number, item: ListItem): string {
   const bullet = list.ordered ? `${list.start + index}.` : "-"
   return item.task ? `${bullet} ${item.checked ? "[x]" : "[ ]"}` : bullet
+}
+
+function LiteralText(props: {
+  text: string
+  theme: Theme
+  find?: () => readonly FindFlowRange[] | undefined
+}) {
+  let ref: TextRenderable | undefined
+  const update = () => {
+    const ranges = props.find?.()
+    const chunks: TextChunk[] = []
+    if (ranges?.length) {
+      const colors = resolveFindTheme(props.theme)
+      for (const segment of splitTextByMarks(props.text, ranges)) {
+        if (!segment.text) continue
+        chunks.push({
+          __isChunk: true, text: segment.text, fg: props.theme.markdown.text,
+          ...(segment.mark ? { bg: segment.mark === "active" ? colors.active : colors.match } : {}),
+        })
+      }
+    } else {
+      chunks.push({ __isChunk: true, text: props.text, fg: props.theme.markdown.text })
+    }
+    const content = new StyledText(chunks)
+    if (ref) ref.content = content
+    return content
+  }
+  createEffect(update)
+  return <text ref={(renderable) => {
+    ref = renderable
+    renderable.content = update()
+  }} fg={props.theme.markdown.text} wrapMode="word" />
 }
 
 export function DocumentView(props: DocumentViewProps) {
@@ -48,6 +84,12 @@ export function DocumentView(props: DocumentViewProps) {
     previous = reconcileSlots(previous, [...props.document.blocks])
     return previous
   })
+  const findPlan = createMemo<FindPlan>(() => {
+    const setting = props.find?.()
+    if (!setting?.query) return new WeakMap<object, readonly FindFlowRange[]>()
+    return buildFindPlan(props.document, setting.query, setting.active)
+  })
+  const findFor = (owner: object) => findPlan().get(owner)
 
   function flow(
     children: Extract<Block, { type: "paragraph" }>["children"],
@@ -62,7 +104,7 @@ export function DocumentView(props: DocumentViewProps) {
   ) {
     return <InlineFlow inlines={children} columns={columns()} theme={props.theme} headings={props.headings}
       graphics={props.graphics} surface={surface} quote={quote} prefix={prefix}
-      prefixColor={prefixColor} prefixChunks={prefixChunks} />
+      prefixColor={prefixColor} prefixChunks={prefixChunks} find={() => findFor(children)} />
   }
 
   function BlockView(input: { block: () => Block; columns: number; quote?: boolean; surface?: () => string }) {
@@ -82,11 +124,11 @@ export function DocumentView(props: DocumentViewProps) {
         case "heading": {
           const level = headingLevels[block.level - 1]
           const style = props.headings[level]
-          const children = style.uppercase ? block.children.map((child) => child.type === "text" ? { ...child, text: child.text.toUpperCase() } : child) : block.children
           return <box width="100%" flexDirection="column" flexShrink={0} marginTop={style.marginTop} marginBottom={style.marginBottom}>
-            <InlineFlow inlines={children} columns={columns} theme={props.theme} headings={props.headings}
+            <InlineFlow inlines={block.children} columns={columns} theme={props.theme} headings={props.headings}
               graphics={props.graphics} surface={surface} heading={{ level }}
-              prefix={(index) => index === 0 ? `${"#".repeat(level)} ` : " ".repeat(level + 1)} prefixColor={() => props.theme.text.muted} />
+              prefix={(index) => index === 0 ? `${"#".repeat(level)} ` : " ".repeat(level + 1)} prefixColor={() => props.theme.text.muted}
+              find={() => findFor(block.children)} />
           </box>
         }
         case "rule": return <box height={1} width="100%" border={["top"]} borderColor={props.theme.markdown.horizontalRule} />
@@ -104,14 +146,14 @@ export function DocumentView(props: DocumentViewProps) {
         </box>
         case "list": return <ListBlockView block={() => block} columns={columns} quote={input.quote} wrapItems={false} />
         case "code": return <CodeBlock content={block.content} language={block.language} theme={props.theme}
-          headings={props.headings} syntaxStyle={props.syntaxStyle} />
+          headings={props.headings} syntaxStyle={props.syntaxStyle} find={() => findFor(block)} />
         case "mermaid": return <MermaidDiagramView source={block.content} theme={props.theme} columns={columns}
           mermaidOptions={props.mermaidOptions} headings={props.headings} syntaxStyle={props.syntaxStyle}
           onDiagnostic={props.onDiagnostic} />
         case "table": return <TableBlock block={block} options={props.tableOptions} theme={props.theme} headings={props.headings}
           surface={surface}
-          hyperlinks={props.graphics.hyperlinks?.() ?? true} />
-        case "literal": return <text fg={props.theme.markdown.text} wrapMode="word" content={block.text} />
+          hyperlinks={props.graphics.hyperlinks?.() ?? true} find={findFor} />
+        case "literal": return <LiteralText text={block.text} theme={props.theme} find={() => findFor(block)} />
         default: return assertNever(block)
       }
     })

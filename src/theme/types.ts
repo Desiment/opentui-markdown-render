@@ -39,6 +39,9 @@ export type Theme = {
   // Colours of the status line bar. Optional so a host that builds a theme by
   // hand keeps working; the bar falls back to colours derived from the theme.
   readonly statusline?: StatusLineTheme
+  // Find-in-document match backgrounds. Optional so a theme built by hand keeps
+  // working; the view falls back to colours derived from the accent and base.
+  readonly find?: FindTheme
   readonly markdown: {
     readonly text: RGBA
     readonly heading: RGBA
@@ -106,6 +109,16 @@ export type FrameThemeOverride = {
   readonly title?: ColorInput
 }
 
+export type FindTheme = {
+  readonly match: RGBA
+  readonly active: RGBA
+}
+
+export type FindThemeOverride = {
+  readonly match?: ColorInput
+  readonly active?: ColorInput
+}
+
 // The colours of the Markdown surface. `heading1`..`heading6` override the
 // colour of a single heading level; `heading` overrides the colour of every
 // level that has no colour of its own.
@@ -142,6 +155,7 @@ export type ThemeOverride = {
   readonly border?: { readonly base?: ColorInput }
   readonly frame?: FrameThemeOverride
   readonly statusline?: StatusLineThemeOverride
+  readonly find?: FindThemeOverride
   readonly markdown?: MarkdownThemeOverride
   readonly syntax?: { readonly [K in keyof Theme["syntax"]]?: ColorInput }
   readonly diff?: {

@@ -20,7 +20,8 @@ Terminal UIs usually have to choose between displaying Markdown as plain text an
 - local PNG, JPEG, WebP, and animated GIF assets;
 - configurable themes, heading styles, frames, status lines, image limits, and Mermaid layout;
 - a parser-only `core` entry point for hosts that need their own view or document pipeline;
-- source ranges and render units for selection, comments, review tools, and overlays owned by the host.
+- source ranges and render units for selection, comments, review tools, and overlays owned by the host;
+- literal find-in-document matching plus an optional reactive `find` highlight prop.
 
 The renderer uses OpenTUI primitives rather than OpenTUI's built-in Markdown parser. Math is rasterized by the native addon using MiTeX and Typst; the renderer does not start a system LaTeX or Typst process.
 

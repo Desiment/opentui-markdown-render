@@ -5,7 +5,7 @@ import { insert as _$insert7 } from "@opentui/solid";
 import { createComponent as _$createComponent6 } from "@opentui/solid";
 import { setProp as _$setProp9 } from "@opentui/solid";
 import { createElement as _$createElement9 } from "@opentui/solid";
-import { createEffect as createEffect4, createMemo as createMemo6, createSignal as createSignal5, onCleanup as onCleanup4 } from "solid-js";
+import { createEffect as createEffect6, createMemo as createMemo6, createSignal as createSignal5, onCleanup as onCleanup4 } from "solid-js";
 
 // src/graphics.ts
 import { createMemo, createSignal, onCleanup } from "solid-js";
@@ -894,8 +894,31 @@ function stripJsonComments(source) {
 import { parseColor } from "@opentui/core";
 
 // src/theme/defaults.ts
+import { RGBA as RGBA2 } from "@opentui/core";
+
+// src/theme/colors.ts
 import { RGBA } from "@opentui/core";
-var h = (hex) => RGBA.fromHex(hex);
+function mixColors(over, base, ratio) {
+  const weight = Math.min(Math.max(ratio, 0), 1);
+  const [overR, overG, overB] = over.toInts();
+  const [baseR, baseG, baseB] = base.toInts();
+  const channel = (from, to) => Math.round(to + (from - to) * weight);
+  return RGBA.fromInts(channel(overR, baseR), channel(overG, baseG), channel(overB, baseB), 255);
+}
+function deriveFindTheme(theme) {
+  const match = theme.mode === "light" ? 0.2 : 0.24;
+  const active = theme.mode === "light" ? 0.38 : 0.46;
+  return {
+    match: mixColors(theme.accent, theme.background.base, match),
+    active: mixColors(theme.accent, theme.background.base, active)
+  };
+}
+function resolveFindTheme(theme) {
+  return theme.find ?? deriveFindTheme(theme);
+}
+
+// src/theme/defaults.ts
+var h = (hex) => RGBA2.fromHex(hex);
 var solarizedPalette = [
   "#002b36",
   "#073642",
@@ -932,6 +955,7 @@ var light = {
   background: { base: h("#ffffff") },
   border: { base: h("#8c959f") },
   frame: { border: h("#8c959f"), title: h("#59636e") },
+  find: deriveFindTheme({ mode: "light", accent: h("#0969da"), background: { base: h("#ffffff") } }),
   markdown: {
     text: h("#1f2328"),
     heading: h("#8250df"),
@@ -983,6 +1007,7 @@ var dark = {
   background: { base: h("#0d1117") },
   border: { base: h("#30363d") },
   frame: { border: h("#30363d"), title: h("#8b949e") },
+  find: deriveFindTheme({ mode: "dark", accent: h("#58a6ff"), background: { base: h("#0d1117") } }),
   markdown: {
     text: h("#e6edf3"),
     heading: h("#d2a8ff"),
@@ -1030,6 +1055,7 @@ var solarizedLight = {
   background: { base: h("#fdf6e3") },
   border: { base: h("#657b83") },
   frame: { border: h("#657b83"), title: h("#586e75") },
+  find: { match: h("#eee8d5"), active: h("#b58900") },
   markdown: {
     text: h("#586e75"),
     heading: h("#268bd2"),
@@ -1077,6 +1103,7 @@ var solarizedDark = {
   background: { base: h("#002b36") },
   border: { base: h("#586e75") },
   frame: { border: h("#586e75"), title: h("#93a1a1") },
+  find: { match: h("#073642"), active: h("#586e75") },
   markdown: {
     text: h("#93a1a1"),
     heading: h("#268bd2"),
@@ -1123,16 +1150,6 @@ function defaultTheme(preset) {
   }
 }
 
-// src/theme/colors.ts
-import { RGBA as RGBA2 } from "@opentui/core";
-function mixColors(over, base, ratio) {
-  const weight = Math.min(Math.max(ratio, 0), 1);
-  const [overR, overG, overB] = over.toInts();
-  const [baseR, baseG, baseB] = base.toInts();
-  const channel = (from, to) => Math.round(to + (from - to) * weight);
-  return RGBA2.fromInts(channel(overR, baseR), channel(overG, baseG), channel(overB, baseB), 255);
-}
-
 // src/theme/resolve.ts
 function resolveTheme(options) {
   const override = options.override;
@@ -1167,6 +1184,11 @@ function mergeTheme(base, override) {
   };
   const mode = override.mode ? override.mode.endsWith("light") ? "light" : "dark" : base.mode;
   const derived = deriveStatusLineTheme({ mode, accent, background, text, palette });
+  const surfaceChanged = override.accent !== undefined || override.background?.base !== undefined;
+  const derivedBaseFind = deriveFindTheme({ mode: base.mode, accent: base.accent, background: base.background });
+  const defaultFind = base.find ? isPresetFind(base.find) || sameFind(base.find, derivedBaseFind) : false;
+  const findBase = base.find && !(surfaceChanged && defaultFind) ? base.find : deriveFindTheme({ mode, accent, background });
+  const find = mergeFindTheme(findBase, override.find);
   return {
     mode,
     palette,
@@ -1189,6 +1211,7 @@ function mergeTheme(base, override) {
     border,
     frame,
     statusline: mergeStatusLineTheme(derived, base.statusline, override.statusline),
+    find,
     markdown: mergeMarkdownTheme(base.markdown, override.markdown),
     syntax: mergeColors(base.syntax, override.syntax),
     diff: {
@@ -1203,6 +1226,28 @@ function mergeTheme(base, override) {
         context: color(override.diff?.background?.context, base.diff.background.context)
       }
     }
+  };
+}
+function findSignature(value) {
+  return `${value.match.toInts().join(",")}|${value.active.toInts().join(",")}`;
+}
+function sameFind(left, right) {
+  return findSignature(left) === findSignature(right);
+}
+function isPresetFind(find) {
+  const target = findSignature(find);
+  for (const preset of ["light", "dark", "solarized-light", "solarized-dark"]) {
+    const candidate = defaultTheme(preset).find;
+    if (candidate && findSignature(candidate) === target)
+      return true;
+  }
+  return false;
+}
+function mergeFindTheme(base, override) {
+  const color = (value, fallback) => value === undefined ? fallback : parseColor(value);
+  return {
+    match: color(override?.match, base.match),
+    active: color(override?.active, base.active)
   };
 }
 function mergeStatusLineTheme(derived, base, override) {
@@ -1710,6 +1755,171 @@ function parseDocument(source) {
   };
   return { source, blocks: blocks.map(originalBlock) };
 }
+// src/core/find.ts
+function normalizeFindText(text) {
+  return text.replace(/\r?\n/g, " ");
+}
+function inlineText(inlines) {
+  let text = "";
+  for (const node of inlines) {
+    switch (node.type) {
+      case "text":
+      case "code":
+        text += normalizeFindText(node.text);
+        break;
+      case "strong":
+      case "em":
+      case "del":
+      case "link":
+        text += inlineText(node.children);
+        break;
+      case "inline-image":
+        text += normalizeFindText(node.alt);
+        break;
+      case "break":
+        text += `
+`;
+        break;
+      case "math":
+        text += node.content;
+        break;
+    }
+  }
+  return text;
+}
+function pushInlineFlow(owner, flows) {
+  flows.push({ owner, text: inlineText(owner) });
+}
+function collectBlockFlows(block, flows) {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      pushInlineFlow(block.children, flows);
+      break;
+    case "quote":
+      for (const child of block.blocks)
+        collectBlockFlows(child, flows);
+      break;
+    case "list":
+      for (const item of block.items) {
+        for (const child of item.blocks)
+          collectBlockFlows(child, flows);
+      }
+      break;
+    case "table":
+      for (const cell of block.header)
+        pushInlineFlow(cell.children, flows);
+      for (const row of block.rows) {
+        for (const cell of row)
+          pushInlineFlow(cell.children, flows);
+      }
+      break;
+    case "code":
+      flows.push({ owner: block, text: block.content });
+      break;
+    case "display-math":
+      flows.push({ owner: block, text: block.content });
+      break;
+    case "image":
+      flows.push({ owner: block, text: block.alt });
+      break;
+    case "literal":
+      flows.push({ owner: block, text: block.text });
+      break;
+    case "mermaid":
+    case "rule":
+      break;
+  }
+}
+function findRanges(text, query) {
+  if (!query)
+    return [];
+  const ranges = [];
+  const caseSensitive = /\p{Lu}/u.test(query);
+  if (caseSensitive) {
+    let from = 0;
+    while (from <= text.length - query.length) {
+      const index = text.indexOf(query, from);
+      if (index === -1)
+        break;
+      ranges.push({ start: index, end: index + query.length });
+      from = index + query.length;
+    }
+    return ranges;
+  }
+  const needle = query.toLowerCase();
+  const length = query.length;
+  for (let index = 0;index + length <= text.length; ) {
+    if (text.slice(index, index + length).toLowerCase() === needle) {
+      ranges.push({ start: index, end: index + length });
+      index += length;
+    } else {
+      index++;
+    }
+  }
+  return ranges;
+}
+function scanDocument(document, query, active) {
+  const matches = [];
+  const plan = new WeakMap;
+  if (!query)
+    return { matches, plan };
+  let unit = 0;
+  const consumeUnit = (flows, unitSource) => {
+    const currentUnit = unit++;
+    const spans = [];
+    let text = "";
+    for (const flow of flows) {
+      if (spans.length)
+        text += `
+`;
+      spans.push({ flow, start: text.length });
+      text += flow.text;
+    }
+    for (const match of findRanges(text, query)) {
+      const activeMatch = active?.unit === currentUnit && active.start === match.start;
+      matches.push({ unit: currentUnit, start: match.start, end: match.end, unitSource });
+      for (const { flow, start } of spans) {
+        const flowEnd = start + flow.text.length;
+        const startOffset = Math.max(match.start, start);
+        const endOffset = Math.min(match.end, flowEnd);
+        if (startOffset >= endOffset)
+          continue;
+        const range = {
+          start: startOffset - start,
+          end: endOffset - start,
+          active: activeMatch
+        };
+        const existing = plan.get(flow.owner);
+        if (existing)
+          existing.push(range);
+        else
+          plan.set(flow.owner, [range]);
+      }
+    }
+  };
+  for (const block of document.blocks) {
+    if (block.type === "list") {
+      for (const item of block.items) {
+        const flows = [];
+        for (const child of item.blocks)
+          collectBlockFlows(child, flows);
+        consumeUnit(flows, item.source ?? null);
+      }
+    } else {
+      const flows = [];
+      collectBlockFlows(block, flows);
+      consumeUnit(flows, block.source ?? null);
+    }
+  }
+  return { matches, plan };
+}
+function findDocumentText(document, query) {
+  return scanDocument(document, query).matches;
+}
+function buildFindPlan(document, query, active) {
+  return scanDocument(document, query, active).plan;
+}
 // src/config/resolve.ts
 function resolveConfiguredTheme(config, runtime = {}) {
   if (runtime.theme)
@@ -1812,13 +2022,15 @@ function MarkdownFrame(props) {
 // src/view/document.tsx
 import { insertNode as _$insertNode4 } from "@opentui/solid";
 import { memo as _$memo5 } from "@opentui/solid";
-import { effect as _$effect6 } from "@opentui/solid";
 import { insert as _$insert6 } from "@opentui/solid";
-import { setProp as _$setProp8 } from "@opentui/solid";
-import { createElement as _$createElement8 } from "@opentui/solid";
 import { createComponent as _$createComponent5 } from "@opentui/solid";
-import { createMemo as createMemo5, For as For2 } from "solid-js";
+import { effect as _$effect6 } from "@opentui/solid";
+import { setProp as _$setProp8 } from "@opentui/solid";
+import { use as _$use4 } from "@opentui/solid";
+import { createElement as _$createElement8 } from "@opentui/solid";
+import { createEffect as createEffect5, createMemo as createMemo5, For as For2 } from "solid-js";
 import stringWidth5 from "string-width";
+import { StyledText as StyledText4 } from "@opentui/core";
 
 // src/media.tsx
 import { createComponent as _$createComponent } from "@opentui/solid";
@@ -2159,11 +2371,12 @@ function disposeMedia(media) {
 // src/view/code.tsx
 import { effect as _$effect2 } from "@opentui/solid";
 import { insertNode as _$insertNode2 } from "@opentui/solid";
+import { use as _$use } from "@opentui/solid";
 import { setProp as _$setProp3 } from "@opentui/solid";
 import { createElement as _$createElement3 } from "@opentui/solid";
 import { infoStringToFiletype } from "@opentui/core";
 import { useRenderer as useRenderer2 } from "@opentui/solid";
-import { onCleanup as onCleanup3 } from "solid-js";
+import { createEffect as createEffect2, onCleanup as onCleanup3 } from "solid-js";
 
 // src/theme/syntax.ts
 import { SyntaxStyle } from "@opentui/core";
@@ -2239,7 +2452,254 @@ function rule(scope, foreground, style = {}) {
   return { scope, style: { foreground, ...style } };
 }
 
+// src/view/inline-style.ts
+import { TextAttributes as TextAttributes2 } from "@opentui/core";
+function splitTextByMarks(text, marks) {
+  if (!text)
+    return [];
+  if (!marks?.length)
+    return [{ text, mark: null }];
+  const clipped = marks.map((mark) => ({
+    start: Math.max(0, Math.min(text.length, mark.start)),
+    end: Math.max(0, Math.min(text.length, mark.end)),
+    active: mark.active
+  })).filter((mark) => mark.end > mark.start).sort((a, b) => a.start - b.start || a.end - b.end);
+  if (!clipped.length)
+    return [{ text, mark: null }];
+  const segments = [];
+  let cursor = 0;
+  for (const mark of clipped) {
+    if (mark.end <= cursor)
+      continue;
+    const start = Math.max(mark.start, cursor);
+    if (start > cursor)
+      segments.push({ text: text.slice(cursor, start), mark: null });
+    segments.push({ text: text.slice(start, mark.end), mark: mark.active ? "active" : "match" });
+    cursor = mark.end;
+  }
+  if (cursor < text.length)
+    segments.push({ text: text.slice(cursor), mark: null });
+  return segments;
+}
+function uppercaseWithMarks(text, marks) {
+  if (!marks?.length)
+    return { text: text.toUpperCase(), marks: undefined };
+  let output = "";
+  const next = [];
+  for (const segment of splitTextByMarks(text, marks)) {
+    const start = output.length;
+    output += segment.text.toUpperCase();
+    if (segment.mark && output.length > start) {
+      next.push({ start, end: output.length, active: segment.mark === "active" });
+    }
+  }
+  return { text: output, marks: next.length ? next : undefined };
+}
+function rawOffsetForNormalized(raw, offset) {
+  let normalized = 0;
+  let index = 0;
+  while (index < raw.length && normalized < offset) {
+    if (raw[index] === "\r" && raw[index + 1] === `
+`) {
+      index += 2;
+      normalized++;
+    } else if (raw[index] === `
+`) {
+      index++;
+      normalized++;
+    } else {
+      index++;
+      normalized++;
+    }
+  }
+  return index;
+}
+function flattenInline(inlines, ctx) {
+  const out = [];
+  const baseAttr = (ctx.attributes ?? 0) | (ctx.heading ? headingAttributes(ctx.headings[ctx.heading.level]) : 0) | (ctx.quote ? TextAttributes2.ITALIC : 0);
+  const quote = !!ctx.quote;
+  const linkCtx = ctx.link;
+  const findRanges = ctx.find;
+  const trackingFind = findRanges !== undefined;
+  let searchOffset = 0;
+  function emitText(text, fg, attributes, href, searchable = true, uppercase = false) {
+    let marks;
+    if (trackingFind && searchable) {
+      const normalizedLength = normalizeFindText(text).length;
+      const start = searchOffset;
+      const end = start + normalizedLength;
+      if (findRanges.length) {
+        const nextMarks = [];
+        for (const range of findRanges) {
+          if (range.end <= start || range.start >= end)
+            continue;
+          const localStart = Math.max(range.start, start) - start;
+          const localEnd = Math.min(range.end, end) - start;
+          const markStart = rawOffsetForNormalized(text, localStart);
+          const markEnd = rawOffsetForNormalized(text, localEnd);
+          if (markEnd > markStart)
+            nextMarks.push({ start: markStart, end: markEnd, active: range.active });
+        }
+        if (nextMarks.length)
+          marks = nextMarks;
+      }
+      searchOffset = end;
+    }
+    let atomText = text;
+    if (uppercase) {
+      const transformed = uppercaseWithMarks(text, marks);
+      atomText = transformed.text;
+      marks = transformed.marks;
+    }
+    const atom = { type: "text", text: atomText, fg, attributes, href };
+    if (!searchable)
+      atom.searchable = false;
+    if (marks?.length)
+      atom.marks = marks;
+    out.push(atom);
+  }
+  function walk(list, attr, link, uppercase = false) {
+    for (const node of list) {
+      if (node.type === "text") {
+        let fg = ctx.theme.markdown.text;
+        if (quote && !link && !ctx.heading)
+          fg = ctx.theme.markdown.blockQuote;
+        if (ctx.heading)
+          fg = headingColor(ctx.theme, ctx.heading.level);
+        if (link)
+          fg = ctx.theme.markdown.linkText;
+        else if (attr & TextAttributes2.BOLD && !ctx.heading)
+          fg = ctx.theme.markdown.strong;
+        else if (attr & TextAttributes2.ITALIC && !ctx.heading && !quote)
+          fg = ctx.theme.markdown.emphasis;
+        if (node.text)
+          emitText(node.text, fg, baseAttr | attr | (link ? TextAttributes2.UNDERLINE : 0), link?.href, true, uppercase);
+        continue;
+      }
+      if (node.type === "code") {
+        const fg = ctx.theme.markdown.code;
+        emitText(node.text, fg, TextAttributes2.NONE, link?.href);
+        continue;
+      }
+      if (node.type === "math") {
+        out.push({ type: "math", content: node.content, raw: node.raw, open: node.open, close: node.close });
+        if (trackingFind)
+          searchOffset += node.content.length;
+        continue;
+      }
+      if (node.type === "break") {
+        out.push({ type: "break", hard: true });
+        if (trackingFind)
+          searchOffset += 1;
+        continue;
+      }
+      if (node.type === "strong") {
+        walk(node.children, attr | TextAttributes2.BOLD, link);
+        continue;
+      }
+      if (node.type === "em") {
+        walk(node.children, attr | TextAttributes2.ITALIC, link);
+        continue;
+      }
+      if (node.type === "del") {
+        walk(node.children, attr | TextAttributes2.STRIKETHROUGH, link);
+        continue;
+      }
+      if (node.type === "link") {
+        const l = { href: node.href, title: node.title };
+        walk(node.children, attr, l);
+        const label = node.children.map((child) => child.type === "text" || child.type === "code" ? child.text : "").join("");
+        if (ctx.hyperlinks === false && label !== node.href) {
+          emitText(` (${node.href})`, ctx.theme.markdown.link, baseAttr, node.href, false);
+        }
+        continue;
+      }
+      if (node.type === "inline-image") {
+        const l = link;
+        if (node.alt)
+          emitText(node.alt, ctx.theme.markdown.linkText, baseAttr | attr, l?.href || node.href);
+        else
+          emitText(node.href || "image", ctx.theme.markdown.linkText, baseAttr | attr, l?.href || node.href, false);
+        continue;
+      }
+    }
+  }
+  const headingUppercase = ctx.heading ? ctx.headings[ctx.heading.level]?.uppercase === true : false;
+  walk(inlines, baseAttr, linkCtx, headingUppercase);
+  return out;
+}
+function toTableChunks(inlines, theme, headings, hyperlinks = true, find) {
+  const chunks = [];
+  const colors = find?.length ? resolveFindTheme(theme) : undefined;
+  for (const atom of flattenInline(inlines, { theme, headings, hyperlinks, find })) {
+    if (atom.type === "text") {
+      const base = {
+        __isChunk: true,
+        fg: atom.fg,
+        attributes: atom.attributes,
+        ...atom.href ? { link: { url: atom.href } } : {}
+      };
+      if (atom.marks?.length && colors) {
+        for (const segment of splitTextByMarks(atom.text, atom.marks)) {
+          chunks.push({
+            ...base,
+            text: segment.text,
+            ...segment.mark ? { bg: segment.mark === "active" ? colors.active : colors.match } : {}
+          });
+        }
+      } else {
+        chunks.push({ ...base, text: atom.text });
+      }
+    } else if (atom.type === "math") {
+      chunks.push({ __isChunk: true, text: atom.raw, fg: theme.markdown.text });
+    } else {
+      chunks.push({ __isChunk: true, text: `
+`, fg: theme.markdown.text });
+    }
+  }
+  return chunks.length ? chunks : [{ __isChunk: true, text: " ", fg: theme.markdown.text }];
+}
+
 // src/view/code.tsx
+function applyFindToCodeChunks(chunks, sourceRanges, ranges, colors) {
+  if (!ranges.length)
+    return chunks;
+  const result = [];
+  let cursor = 0;
+  for (let index = 0;index < chunks.length; index++) {
+    const chunk = chunks[index];
+    const source = sourceRanges?.[index] ?? {
+      start: cursor,
+      end: cursor + chunk.text.length
+    };
+    cursor = source.end;
+    const overlapping = ranges.filter((range) => range.end > source.start && range.start < source.end);
+    if (!overlapping.length) {
+      result.push(chunk);
+      continue;
+    }
+    const marks = overlapping.map((range) => ({
+      start: Math.max(range.start, source.start) - source.start,
+      end: Math.min(range.end, source.end) - source.start,
+      active: range.active
+    }));
+    for (const segment of splitTextByMarks(chunk.text, marks)) {
+      if (!segment.text)
+        continue;
+      result.push({
+        ...chunk,
+        text: segment.text,
+        ...segment.mark ? {
+          bg: segment.mark === "active" ? colors.active : colors.match
+        } : {}
+      });
+    }
+  }
+  return result;
+}
+function findSignature2(ranges, colors) {
+  return `${colors.match.toInts().join(",")}|${colors.active.toInts().join(",")}|${ranges.map((range) => `${range.start}:${range.end}:${range.active ? 1 : 0}`).join(",")}`;
+}
 function resolveCodeFiletype(language) {
   const token = language?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
   return token === "jsonc" ? "json" : infoStringToFiletype(language ?? "");
@@ -2252,6 +2712,36 @@ function CodeBlock(props) {
     if (owned)
       renderer.idle().then(() => owned.destroy());
   });
+  let codeRef;
+  let appliedSignature;
+  const syncFindHandler = () => {
+    if (!codeRef)
+      return;
+    const ranges = props.find?.();
+    const colors = ranges?.length ? resolveFindTheme(props.theme) : undefined;
+    const signature = ranges?.length && colors ? findSignature2(ranges, colors) : "";
+    if (signature === appliedSignature)
+      return;
+    appliedSignature = signature;
+    if (!ranges?.length) {
+      if (codeRef.onChunks !== undefined)
+        codeRef.onChunks = undefined;
+      return;
+    }
+    const handler = (chunks, context) => {
+      const currentRanges = props.find?.();
+      if (!currentRanges?.length)
+        return chunks;
+      return applyFindToCodeChunks(chunks, context.sourceRanges, currentRanges, resolveFindTheme(props.theme));
+    };
+    codeRef.onChunks = handler;
+  };
+  createEffect2(() => {
+    const ranges = props.find?.();
+    if (ranges?.length)
+      resolveFindTheme(props.theme);
+    syncFindHandler();
+  });
   return (() => {
     var _el$ = _$createElement3("box"), _el$2 = _$createElement3("code");
     _$insertNode2(_el$, _el$2);
@@ -2262,12 +2752,17 @@ function CodeBlock(props) {
     _$setProp3(_el$, "borderStyle", "rounded");
     _$setProp3(_el$, "paddingLeft", 1);
     _$setProp3(_el$, "paddingRight", 1);
+    _$use((renderable) => {
+      codeRef = renderable;
+      appliedSignature = undefined;
+      syncFindHandler();
+    }, _el$2);
     _$setProp3(_el$2, "conceal", false);
     _$setProp3(_el$2, "drawUnstyledText", true);
     _$setProp3(_el$2, "streaming", false);
     _$setProp3(_el$2, "width", "100%");
     _$effect2((_p$) => {
-      var _v$ = frameBorderColor(props.theme), _v$2 = props.content, _v$3 = resolveCodeFiletype(props.language), _v$4 = props.syntaxStyle ?? owned, _v$5 = props.theme.markdown.codeBlock, _v$6 = props.theme.background.base;
+      var _v$ = frameBorderColor(props.theme), _v$2 = props.content, _v$3 = resolveCodeFiletype(props.language) ?? (props.find?.()?.length ? "plaintext" : undefined), _v$4 = props.syntaxStyle ?? owned, _v$5 = props.theme.markdown.codeBlock, _v$6 = props.theme.background.base;
       _v$ !== _p$.e && (_p$.e = _$setProp3(_el$, "borderColor", _v$, _p$.e));
       _v$2 !== _p$.t && (_p$.t = _$setProp3(_el$2, "content", _v$2, _p$.t));
       _v$3 !== _p$.a && (_p$.a = _$setProp3(_el$2, "filetype", _v$3, _p$.a));
@@ -2473,96 +2968,6 @@ class ScrollableTableRenderable extends BoxRenderable {
   }
 }
 
-// src/view/inline-style.ts
-import { TextAttributes as TextAttributes2 } from "@opentui/core";
-function flattenInline(inlines, ctx) {
-  const out = [];
-  const baseAttr = (ctx.attributes ?? 0) | (ctx.heading ? headingAttributes(ctx.headings[ctx.heading.level]) : 0) | (ctx.quote ? TextAttributes2.ITALIC : 0);
-  const quote = !!ctx.quote;
-  const linkCtx = ctx.link;
-  function walk(list, attr, link) {
-    for (const node of list) {
-      if (node.type === "text") {
-        let fg = ctx.theme.markdown.text;
-        if (quote && !link && !ctx.heading)
-          fg = ctx.theme.markdown.blockQuote;
-        if (ctx.heading)
-          fg = headingColor(ctx.theme, ctx.heading.level);
-        if (link)
-          fg = ctx.theme.markdown.linkText;
-        else if (attr & TextAttributes2.BOLD && !ctx.heading)
-          fg = ctx.theme.markdown.strong;
-        else if (attr & TextAttributes2.ITALIC && !ctx.heading && !quote)
-          fg = ctx.theme.markdown.emphasis;
-        if (node.text)
-          out.push({ type: "text", text: node.text, fg, attributes: baseAttr | attr | (link ? TextAttributes2.UNDERLINE : 0), href: link?.href });
-        continue;
-      }
-      if (node.type === "code") {
-        const fg = ctx.theme.markdown.code;
-        out.push({ type: "text", text: node.text, fg, attributes: TextAttributes2.NONE, href: link?.href });
-        continue;
-      }
-      if (node.type === "math") {
-        out.push({ type: "math", content: node.content, raw: node.raw, open: node.open, close: node.close });
-        continue;
-      }
-      if (node.type === "break") {
-        out.push({ type: "break", hard: true });
-        continue;
-      }
-      if (node.type === "strong") {
-        walk(node.children, attr | TextAttributes2.BOLD, link);
-        continue;
-      }
-      if (node.type === "em") {
-        walk(node.children, attr | TextAttributes2.ITALIC, link);
-        continue;
-      }
-      if (node.type === "del") {
-        walk(node.children, attr | TextAttributes2.STRIKETHROUGH, link);
-        continue;
-      }
-      if (node.type === "link") {
-        const l = { href: node.href, title: node.title };
-        walk(node.children, attr, l);
-        const label = node.children.map((child) => child.type === "text" || child.type === "code" ? child.text : "").join("");
-        if (ctx.hyperlinks === false && label !== node.href) {
-          out.push({ type: "text", text: ` (${node.href})`, fg: ctx.theme.markdown.link, attributes: baseAttr, href: node.href });
-        }
-        continue;
-      }
-      if (node.type === "inline-image") {
-        const l = link;
-        out.push({ type: "text", text: node.alt || node.href || "image", fg: ctx.theme.markdown.linkText, attributes: baseAttr | attr, href: l?.href || node.href });
-        continue;
-      }
-    }
-  }
-  walk(inlines, baseAttr, linkCtx);
-  return out;
-}
-function toTableChunks(inlines, theme, headings, hyperlinks = true) {
-  const chunks = [];
-  for (const atom of flattenInline(inlines, { theme, headings, hyperlinks })) {
-    if (atom.type === "text") {
-      chunks.push({
-        __isChunk: true,
-        text: atom.text,
-        fg: atom.fg,
-        attributes: atom.attributes,
-        ...atom.href ? { link: { url: atom.href } } : {}
-      });
-    } else if (atom.type === "math") {
-      chunks.push({ __isChunk: true, text: atom.raw, fg: theme.markdown.text });
-    } else {
-      chunks.push({ __isChunk: true, text: `
-`, fg: theme.markdown.text });
-    }
-  }
-  return chunks.length ? chunks : [{ __isChunk: true, text: " ", fg: theme.markdown.text }];
-}
-
 // src/view/document-table.tsx
 class MarkdownTableRenderable extends ScrollableTableRenderable {
   constructor(ctx, _options) {
@@ -2631,7 +3036,7 @@ extend({
 });
 function TableBlock(props) {
   const cell = (inlines, header) => {
-    const chunks = toTableChunks(inlines, props.theme, props.headings, props.hyperlinks);
+    const chunks = toTableChunks(inlines, props.theme, props.headings, props.hyperlinks, props.find?.(inlines));
     if (!header)
       return chunks;
     return chunks.map((chunk) => ({
@@ -2668,27 +3073,104 @@ import { insert as _$insert3 } from "@opentui/solid";
 import { createComponent as _$createComponent2 } from "@opentui/solid";
 import { effect as _$effect4 } from "@opentui/solid";
 import { setProp as _$setProp5 } from "@opentui/solid";
-import { use as _$use } from "@opentui/solid";
+import { use as _$use2 } from "@opentui/solid";
 import { createElement as _$createElement5 } from "@opentui/solid";
-import { createEffect as createEffect2, createMemo as createMemo3, For, Show } from "solid-js";
+import { createEffect as createEffect3, createMemo as createMemo3, For, Show } from "solid-js";
 import { StyledText } from "@opentui/core";
 
 // src/view/inline-layout.ts
 import stringWidth2 from "string-width";
-function hardChunks(content, columns) {
-  const chunks = [];
-  let current = "";
-  for (const character of content) {
-    if (current && stringWidth2(current + character) > columns) {
-      chunks.push(current);
-      current = character;
-      continue;
+function sliceStyledAtom(atom, start, end) {
+  const text = atom.text.slice(start, end);
+  const next = { ...atom, text };
+  if (atom.marks?.length) {
+    const marks = [];
+    for (const mark of atom.marks) {
+      const markStart = Math.max(mark.start, start);
+      const markEnd = Math.min(mark.end, end);
+      if (markEnd <= markStart)
+        continue;
+      marks.push({ start: markStart - start, end: markEnd - start, active: mark.active });
     }
-    current += character;
+    if (marks.length)
+      next.marks = marks;
+    else
+      delete next.marks;
+  }
+  return next;
+}
+function trimStartStyledAtom(atom) {
+  const trimmed = atom.text.trimStart();
+  if (trimmed.length === atom.text.length)
+    return atom;
+  return sliceStyledAtom(atom, atom.text.length - trimmed.length, atom.text.length);
+}
+function trimEndStyledAtom(atom) {
+  const end = atom.text.trimEnd().length;
+  if (end === atom.text.length)
+    return atom;
+  return sliceStyledAtom(atom, 0, end);
+}
+function normalizeStyledAtom(atom) {
+  if (!/\r?\n/.test(atom.text))
+    return atom;
+  let text = "";
+  const map = new Array(atom.text.length + 1);
+  map[0] = 0;
+  let index = 0;
+  while (index < atom.text.length) {
+    if (atom.text[index] === "\r" && atom.text[index + 1] === `
+`) {
+      text += " ";
+      map[index + 1] = text.length;
+      map[index + 2] = text.length;
+      index += 2;
+    } else if (atom.text[index] === `
+`) {
+      text += " ";
+      map[index + 1] = text.length;
+      index += 1;
+    } else {
+      text += atom.text[index];
+      map[index + 1] = text.length;
+      index += 1;
+    }
+  }
+  const next = { ...atom, text };
+  if (atom.marks?.length) {
+    const marks = [];
+    for (const mark of atom.marks) {
+      const start = map[Math.max(0, Math.min(atom.text.length, mark.start))];
+      const end = map[Math.max(0, Math.min(atom.text.length, mark.end))];
+      if (end > start)
+        marks.push({ start, end, active: mark.active });
+    }
+    if (marks.length)
+      next.marks = marks;
+    else
+      delete next.marks;
+  }
+  return next;
+}
+function hardChunkRanges(content, columns) {
+  const ranges = [];
+  let current = "";
+  let chunkStart = 0;
+  let offset = 0;
+  for (const character of content) {
+    const nextOffset = offset + character.length;
+    if (current && stringWidth2(current + character) > columns) {
+      ranges.push({ start: chunkStart, end: offset });
+      chunkStart = offset;
+      current = character;
+    } else {
+      current += character;
+    }
+    offset = nextOffset;
   }
   if (current)
-    chunks.push(current);
-  return chunks;
+    ranges.push({ start: chunkStart, end: offset });
+  return ranges;
 }
 function layoutAtoms(atoms, columns, measureOf, compactOverflow) {
   columns = Math.max(1, columns);
@@ -2712,8 +3194,8 @@ function layoutAtoms(atoms, columns, measureOf, compactOverflow) {
       return;
     }
     if (run.atom.type === "text") {
-      const text = run.atom.text.trimStart();
-      const trimmed = { ...run, atom: { ...run.atom, text }, columns: stringWidth2(text) };
+      const atom = trimStartStyledAtom(run.atom);
+      const trimmed = { ...run, atom, columns: stringWidth2(atom.text) };
       if (current.columns + trimmed.columns <= columns) {
         add(trimmed);
         return;
@@ -2737,15 +3219,24 @@ function layoutAtoms(atoms, columns, measureOf, compactOverflow) {
       place(entry, natural ? Math.max(0, Math.ceil(natural.baseline) - 1) : 0);
       continue;
     }
-    const normalized = atom.text.replace(/\r?\n/g, " ");
+    const normalizedAtom = normalizeStyledAtom(atom);
+    const normalized = normalizedAtom.text;
     const words = normalized.match(/\s*\S+\s*/g) ?? (normalized ? [normalized] : []);
+    let cursor = 0;
     for (const word of words) {
+      const wordStart = cursor;
+      const wordEnd = cursor + word.length;
+      cursor = wordEnd;
       if (stringWidth2(word) > columns) {
-        for (const chunk of hardChunks(word.trimEnd(), columns)) {
-          place({ atom: { ...atom, text: chunk }, columns: stringWidth2(chunk), rows: 1 });
+        const trimmedEnd = wordStart + word.trimEnd().length;
+        const trimmed = sliceStyledAtom(normalizedAtom, wordStart, trimmedEnd);
+        for (const range of hardChunkRanges(trimmed.text, columns)) {
+          const chunk = sliceStyledAtom(trimmed, range.start, range.end);
+          place({ atom: chunk, columns: stringWidth2(chunk.text), rows: 1 });
         }
       } else {
-        place({ atom: { ...atom, text: word }, columns: stringWidth2(word), rows: 1 });
+        const sliced = sliceStyledAtom(normalizedAtom, wordStart, wordEnd);
+        place({ atom: sliced, columns: stringWidth2(word), rows: 1 });
       }
     }
   }
@@ -2845,10 +3336,10 @@ function PrefixSegment(props) {
       ref.content = content;
     return content;
   };
-  createEffect2(update);
+  createEffect3(update);
   return (() => {
     var _el$ = _$createElement5("text");
-    _$use((renderable) => {
+    _$use2((renderable) => {
       ref = renderable;
       renderable.content = update();
     }, _el$);
@@ -2862,25 +3353,38 @@ function StyledSegment(props) {
   let ref;
   const update = () => {
     const atom = props.entry.atom;
-    const content = atom.type === "text" ? new StyledText([{
-      __isChunk: true,
-      text: atom.text,
-      fg: atom.fg,
-      attributes: atom.attributes,
-      ...atom.href ? {
-        link: {
-          url: atom.href
-        }
-      } : {}
-    }]) : new StyledText([]);
+    let content = new StyledText([]);
+    if (atom.type === "text") {
+      const chunks = [];
+      const colors = atom.marks?.length ? resolveFindTheme(props.theme) : undefined;
+      for (const segment of splitTextByMarks(atom.text, atom.marks)) {
+        if (!segment.text)
+          continue;
+        chunks.push({
+          __isChunk: true,
+          text: segment.text,
+          fg: atom.fg,
+          attributes: atom.attributes,
+          ...atom.href ? {
+            link: {
+              url: atom.href
+            }
+          } : {},
+          ...segment.mark && colors ? {
+            bg: segment.mark === "active" ? colors.active : colors.match
+          } : {}
+        });
+      }
+      content = new StyledText(chunks);
+    }
     if (ref)
       ref.content = content;
     return content;
   };
-  createEffect2(update);
+  createEffect3(update);
   return (() => {
     var _el$2 = _$createElement5("text");
-    _$use((renderable) => {
+    _$use2((renderable) => {
       ref = renderable;
       renderable.content = update();
     }, _el$2);
@@ -2905,7 +3409,8 @@ function InlineFlow(props) {
       headings: props.headings,
       quote: props.quote,
       heading: props.heading,
-      hyperlinks: props.graphics.hyperlinks?.() ?? true
+      hyperlinks: props.graphics.hyperlinks?.() ?? true,
+      find: props.find?.()
     };
     return flattenInline(props.inlines, ctx);
   });
@@ -2995,19 +3500,19 @@ function InlineFlow(props) {
           children: (entry, position) => {
             const atom = entry.atom;
             if (atom.type === "text") {
-              const visible = position() === line.runs.length - 1 ? atom.text.trimEnd() : atom.text;
+              const visible = position() === line.runs.length - 1 ? trimEndStyledAtom(atom) : atom;
               return _$createComponent2(StyledSegment, {
                 get entry() {
                   return {
                     ...entry,
-                    atom: {
-                      ...atom,
-                      text: visible
-                    }
+                    atom: visible
                   };
                 },
                 get textRow() {
                   return line.textRow;
+                },
+                get theme() {
+                  return props.theme;
                 }
               });
             }
@@ -3229,9 +3734,9 @@ import { memo as _$memo4 } from "@opentui/solid";
 import { insert as _$insert5 } from "@opentui/solid";
 import { createComponent as _$createComponent4 } from "@opentui/solid";
 import { setProp as _$setProp7 } from "@opentui/solid";
-import { use as _$use2 } from "@opentui/solid";
+import { use as _$use3 } from "@opentui/solid";
 import { createElement as _$createElement7 } from "@opentui/solid";
-import { createEffect as createEffect3, createMemo as createMemo4, Show as Show2 } from "solid-js";
+import { createEffect as createEffect4, createMemo as createMemo4, Show as Show2 } from "solid-js";
 
 // src/merman/diagram.ts
 import {
@@ -12850,7 +13355,7 @@ function resolveOpenCodeDiagramPalette(theme) {
 function DiagramText(props) {
   let ref;
   let dragX;
-  createEffect3(() => {
+  createEffect4(() => {
     if (!ref)
       return;
     const prepared = props.prepared();
@@ -12863,7 +13368,7 @@ function DiagramText(props) {
   });
   return (() => {
     var _el$ = _$createElement7("text");
-    _$use2((renderable) => {
+    _$use3((renderable) => {
       ref = renderable;
       if (!ref)
         return;
@@ -13007,12 +13512,62 @@ function listMarker(list, index, item) {
   const bullet = list.ordered ? `${list.start + index}.` : "-";
   return item.task ? `${bullet} ${item.checked ? "[x]" : "[ ]"}` : bullet;
 }
+function LiteralText(props) {
+  let ref;
+  const update = () => {
+    const ranges = props.find?.();
+    const chunks = [];
+    if (ranges?.length) {
+      const colors = resolveFindTheme(props.theme);
+      for (const segment of splitTextByMarks(props.text, ranges)) {
+        if (!segment.text)
+          continue;
+        chunks.push({
+          __isChunk: true,
+          text: segment.text,
+          fg: props.theme.markdown.text,
+          ...segment.mark ? {
+            bg: segment.mark === "active" ? colors.active : colors.match
+          } : {}
+        });
+      }
+    } else {
+      chunks.push({
+        __isChunk: true,
+        text: props.text,
+        fg: props.theme.markdown.text
+      });
+    }
+    const content = new StyledText4(chunks);
+    if (ref)
+      ref.content = content;
+    return content;
+  };
+  createEffect5(update);
+  return (() => {
+    var _el$ = _$createElement8("text");
+    _$use4((renderable) => {
+      ref = renderable;
+      renderable.content = update();
+    }, _el$);
+    _$setProp8(_el$, "wrapMode", "word");
+    _$effect6((_$p) => _$setProp8(_el$, "fg", props.theme.markdown.text, _$p));
+    return _el$;
+  })();
+}
 function DocumentView(props) {
   let previous = [];
   const slots = createMemo5(() => {
     previous = reconcileSlots(previous, [...props.document.blocks]);
     return previous;
   });
+  const findPlan = createMemo5(() => {
+    const setting = props.find?.();
+    if (!setting?.query)
+      return new WeakMap;
+    return buildFindPlan(props.document, setting.query, setting.active);
+  });
+  const findFor = (owner) => findPlan().get(owner);
   function flow(children, columns, quote, surface = props.surface, prefix, prefixColor, prefixChunks) {
     return _$createComponent5(InlineFlow, {
       inlines: children,
@@ -13032,7 +13587,8 @@ function DocumentView(props) {
       quote,
       prefix,
       prefixColor,
-      prefixChunks
+      prefixChunks,
+      find: () => findFor(children)
     });
   }
   function BlockView(input) {
@@ -13071,17 +13627,15 @@ function DocumentView(props) {
         case "heading": {
           const level = headingLevels[block.level - 1];
           const style = props.headings[level];
-          const children = style.uppercase ? block.children.map((child) => child.type === "text" ? {
-            ...child,
-            text: child.text.toUpperCase()
-          } : child) : block.children;
           return (() => {
-            var _el$ = _$createElement8("box");
-            _$setProp8(_el$, "width", "100%");
-            _$setProp8(_el$, "flexDirection", "column");
-            _$setProp8(_el$, "flexShrink", 0);
-            _$insert6(_el$, _$createComponent5(InlineFlow, {
-              inlines: children,
+            var _el$2 = _$createElement8("box");
+            _$setProp8(_el$2, "width", "100%");
+            _$setProp8(_el$2, "flexDirection", "column");
+            _$setProp8(_el$2, "flexShrink", 0);
+            _$insert6(_el$2, _$createComponent5(InlineFlow, {
+              get inlines() {
+                return block.children;
+              },
               columns,
               get theme() {
                 return props.theme;
@@ -13097,28 +13651,29 @@ function DocumentView(props) {
                 level
               },
               prefix: (index) => index === 0 ? `${"#".repeat(level)} ` : " ".repeat(level + 1),
-              prefixColor: () => props.theme.text.muted
+              prefixColor: () => props.theme.text.muted,
+              find: () => findFor(block.children)
             }));
             _$effect6((_p$) => {
               var { marginTop: _v$, marginBottom: _v$2 } = style;
-              _v$ !== _p$.e && (_p$.e = _$setProp8(_el$, "marginTop", _v$, _p$.e));
-              _v$2 !== _p$.t && (_p$.t = _$setProp8(_el$, "marginBottom", _v$2, _p$.t));
+              _v$ !== _p$.e && (_p$.e = _$setProp8(_el$2, "marginTop", _v$, _p$.e));
+              _v$2 !== _p$.t && (_p$.t = _$setProp8(_el$2, "marginBottom", _v$2, _p$.t));
               return _p$;
             }, {
               e: undefined,
               t: undefined
             });
-            return _el$;
+            return _el$2;
           })();
         }
         case "rule":
           return (() => {
-            var _el$2 = _$createElement8("box");
-            _$setProp8(_el$2, "height", 1);
-            _$setProp8(_el$2, "width", "100%");
-            _$setProp8(_el$2, "border", ["top"]);
-            _$effect6((_$p) => _$setProp8(_el$2, "borderColor", props.theme.markdown.horizontalRule, _$p));
-            return _el$2;
+            var _el$3 = _$createElement8("box");
+            _$setProp8(_el$3, "height", 1);
+            _$setProp8(_el$3, "width", "100%");
+            _$setProp8(_el$3, "border", ["top"]);
+            _$effect6((_$p) => _$setProp8(_el$3, "borderColor", props.theme.markdown.horizontalRule, _$p));
+            return _el$3;
           })();
         case "image":
           return _$createComponent5(LocalImage, {
@@ -13163,12 +13718,12 @@ function DocumentView(props) {
           });
         case "quote":
           return (() => {
-            var _el$3 = _$createElement8("box");
-            _$setProp8(_el$3, "border", columns > 2 ? ["left"] : []);
-            _$setProp8(_el$3, "paddingLeft", columns > 2 ? 1 : 0);
-            _$setProp8(_el$3, "width", "100%");
-            _$setProp8(_el$3, "flexDirection", "column");
-            _$insert6(_el$3, _$createComponent5(For2, {
+            var _el$4 = _$createElement8("box");
+            _$setProp8(_el$4, "border", columns > 2 ? ["left"] : []);
+            _$setProp8(_el$4, "paddingLeft", columns > 2 ? 1 : 0);
+            _$setProp8(_el$4, "width", "100%");
+            _$setProp8(_el$4, "flexDirection", "column");
+            _$insert6(_el$4, _$createComponent5(For2, {
               get each() {
                 return block.blocks;
               },
@@ -13179,8 +13734,8 @@ function DocumentView(props) {
                 surface
               })
             }));
-            _$effect6((_$p) => _$setProp8(_el$3, "borderColor", props.theme.markdown.blockQuote, _$p));
-            return _el$3;
+            _$effect6((_$p) => _$setProp8(_el$4, "borderColor", props.theme.markdown.blockQuote, _$p));
+            return _el$4;
           })();
         case "list":
           return _$createComponent5(ListBlockView, {
@@ -13207,7 +13762,8 @@ function DocumentView(props) {
             },
             get syntaxStyle() {
               return props.syntaxStyle;
-            }
+            },
+            find: () => findFor(block)
           });
         case "mermaid":
           return _$createComponent5(MermaidDiagramView, {
@@ -13246,23 +13802,19 @@ function DocumentView(props) {
             surface,
             get hyperlinks() {
               return props.graphics.hyperlinks?.() ?? true;
-            }
+            },
+            find: findFor
           });
         case "literal":
-          return (() => {
-            var _el$4 = _$createElement8("text");
-            _$setProp8(_el$4, "wrapMode", "word");
-            _$effect6((_p$) => {
-              var _v$3 = props.theme.markdown.text, _v$4 = block.text;
-              _v$3 !== _p$.e && (_p$.e = _$setProp8(_el$4, "fg", _v$3, _p$.e));
-              _v$4 !== _p$.t && (_p$.t = _$setProp8(_el$4, "content", _v$4, _p$.t));
-              return _p$;
-            }, {
-              e: undefined,
-              t: undefined
-            });
-            return _el$4;
-          })();
+          return _$createComponent5(LiteralText, {
+            get text() {
+              return block.text;
+            },
+            get theme() {
+              return props.theme;
+            },
+            find: () => findFor(block)
+          });
         default:
           return assertNever(block);
       }
@@ -13336,9 +13888,9 @@ function DocumentView(props) {
             surface
           }), null);
           _$effect6((_p$) => {
-            var _v$7 = hanging(), _v$8 = list().ordered ? props.theme.markdown.listEnumeration : props.theme.markdown.listItem;
-            _v$7 !== _p$.e && (_p$.e = _$setProp8(_el$8, "width", _v$7, _p$.e));
-            _v$8 !== _p$.t && (_p$.t = _$setProp8(_el$8, "fg", _v$8, _p$.t));
+            var _v$5 = hanging(), _v$6 = list().ordered ? props.theme.markdown.listEnumeration : props.theme.markdown.listItem;
+            _v$5 !== _p$.e && (_p$.e = _$setProp8(_el$8, "width", _v$5, _p$.e));
+            _v$6 !== _p$.t && (_p$.t = _$setProp8(_el$8, "fg", _v$6, _p$.t));
             return _p$;
           }, {
             e: undefined,
@@ -13359,9 +13911,9 @@ function DocumentView(props) {
             surface
           }));
           _$effect6((_p$) => {
-            var _v$9 = hanging(), _v$0 = Math.max(1, input.columns - hanging());
-            _v$9 !== _p$.e && (_p$.e = _$setProp8(_el$9, "marginLeft", _v$9, _p$.e));
-            _v$0 !== _p$.t && (_p$.t = _$setProp8(_el$9, "width", _v$0, _p$.t));
+            var _v$7 = hanging(), _v$8 = Math.max(1, input.columns - hanging());
+            _v$7 !== _p$.e && (_p$.e = _$setProp8(_el$9, "marginLeft", _v$7, _p$.e));
+            _v$8 !== _p$.t && (_p$.t = _$setProp8(_el$9, "width", _v$8, _p$.t));
             return _p$;
           }, {
             e: undefined,
@@ -13380,9 +13932,9 @@ function DocumentView(props) {
         })();
       })(), null);
       _$effect6((_p$) => {
-        var _v$5 = surface(), _v$6 = list().loose && input.index() < list().items.length - 1 ? 1 : 0;
-        _v$5 !== _p$.e && (_p$.e = _$setProp8(_el$6, "backgroundColor", _v$5, _p$.e));
-        _v$6 !== _p$.t && (_p$.t = _$setProp8(_el$6, "marginBottom", _v$6, _p$.t));
+        var _v$3 = surface(), _v$4 = list().loose && input.index() < list().items.length - 1 ? 1 : 0;
+        _v$3 !== _p$.e && (_p$.e = _$setProp8(_el$6, "backgroundColor", _v$3, _p$.e));
+        _v$4 !== _p$.t && (_p$.t = _$setProp8(_el$6, "marginBottom", _v$4, _p$.t));
         return _p$;
       }, {
         e: undefined,
@@ -13563,11 +14115,12 @@ function MarkdownRenderer(props) {
     return parseDocument(content());
   });
   const headings = createMemo6(() => resolveHeadingStyles(config().headings));
+  const find = createMemo6(() => typeof props.find === "function" ? props.find() : props.find);
   const syntaxStyle = createMemo6(() => {
     const nativeScene = renderer.nativeScene;
     return generateSyntax(theme(), headings(), theme().markdown.codeBlock, nativeScene);
   });
-  createEffect4(() => {
+  createEffect6(() => {
     const style = syntaxStyle();
     onCleanup4(() => void renderer.idle().then(() => style.destroy()));
   });
@@ -13628,7 +14181,8 @@ function MarkdownRenderer(props) {
           },
           get unitSurface() {
             return props.unitSurface;
-          }
+          },
+          find
         });
       }
     }));
@@ -13806,9 +14360,11 @@ export {
   defaultHeadingStyles,
   defaultStatusLineFields,
   defaultTheme,
+  deriveFindTheme,
   deriveStatusLineTheme,
   detectMermaidDiagram,
   discoverConfig,
+  findDocumentText,
   formatStatusLine,
   frameAligns,
   frameBorderColor,
@@ -13841,6 +14397,7 @@ export {
   resolveBackground,
   resolveConfiguredLayout,
   resolveConfiguredTheme,
+  resolveFindTheme,
   resolveFrame,
   resolveHeadingStyles,
   resolveLocalImage,

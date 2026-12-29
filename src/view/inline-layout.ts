@@ -1,24 +1,99 @@
 import stringWidth from "string-width"
+import type { FindFlowRange } from "../core/find"
 import type { StyledAtom } from "./inline-style"
 
 export type MathMeasure = { columns: number; rows: number; baseline: number }
 export type MathVariant = "normal" | "compact" | "standard"
 export type LayoutRun = { atom: Extract<StyledAtom, { type: "text" | "math" }>; columns: number; rows: number; variant?: MathVariant }
 export type LayoutLine = { runs: LayoutRun[]; columns: number; height: number; textRow: number }
+type TextAtom = Extract<StyledAtom, { type: "text" }>
 
-function hardChunks(content: string, columns: number) {
-  const chunks: string[] = []
-  let current = ""
-  for (const character of content) {
-    if (current && stringWidth(current + character) > columns) {
-      chunks.push(current)
-      current = character
-      continue
+export function sliceStyledAtom(atom: TextAtom, start: number, end: number): TextAtom {
+  const text = atom.text.slice(start, end)
+  const next: TextAtom = { ...atom, text }
+  if (atom.marks?.length) {
+    const marks: FindFlowRange[] = []
+    for (const mark of atom.marks) {
+      const markStart = Math.max(mark.start, start)
+      const markEnd = Math.min(mark.end, end)
+      if (markEnd <= markStart) continue
+      marks.push({ start: markStart - start, end: markEnd - start, active: mark.active })
     }
-    current += character
+    if (marks.length) next.marks = marks
+    else delete next.marks
   }
-  if (current) chunks.push(current)
-  return chunks
+  return next
+}
+
+export function trimStartStyledAtom(atom: TextAtom): TextAtom {
+  const trimmed = atom.text.trimStart()
+  if (trimmed.length === atom.text.length) return atom
+  return sliceStyledAtom(atom, atom.text.length - trimmed.length, atom.text.length)
+}
+
+export function trimEndStyledAtom(atom: TextAtom): TextAtom {
+  const end = atom.text.trimEnd().length
+  if (end === atom.text.length) return atom
+  return sliceStyledAtom(atom, 0, end)
+}
+
+// Soft newlines in Markdown prose become spaces before layout. Rebasing the
+// mark ranges here keeps find highlights attached to the same characters while
+// leaving all width measurements independent of marks.
+export function normalizeStyledAtom(atom: TextAtom): TextAtom {
+  if (!/\r?\n/.test(atom.text)) return atom
+  let text = ""
+  const map = new Array<number>(atom.text.length + 1)
+  map[0] = 0
+  let index = 0
+  while (index < atom.text.length) {
+    if (atom.text[index] === "\r" && atom.text[index + 1] === "\n") {
+      text += " "
+      map[index + 1] = text.length
+      map[index + 2] = text.length
+      index += 2
+    } else if (atom.text[index] === "\n") {
+      text += " "
+      map[index + 1] = text.length
+      index += 1
+    } else {
+      text += atom.text[index]
+      map[index + 1] = text.length
+      index += 1
+    }
+  }
+  const next: TextAtom = { ...atom, text }
+  if (atom.marks?.length) {
+    const marks: FindFlowRange[] = []
+    for (const mark of atom.marks) {
+      const start = map[Math.max(0, Math.min(atom.text.length, mark.start))]!
+      const end = map[Math.max(0, Math.min(atom.text.length, mark.end))]!
+      if (end > start) marks.push({ start, end, active: mark.active })
+    }
+    if (marks.length) next.marks = marks
+    else delete next.marks
+  }
+  return next
+}
+
+function hardChunkRanges(content: string, columns: number): Array<{ start: number; end: number }> {
+  const ranges: Array<{ start: number; end: number }> = []
+  let current = ""
+  let chunkStart = 0
+  let offset = 0
+  for (const character of content) {
+    const nextOffset = offset + character.length
+    if (current && stringWidth(current + character) > columns) {
+      ranges.push({ start: chunkStart, end: offset })
+      chunkStart = offset
+      current = character
+    } else {
+      current += character
+    }
+    offset = nextOffset
+  }
+  if (current) ranges.push({ start: chunkStart, end: offset })
+  return ranges
 }
 
 // Measurements, compact collision checks, and standard-size choices use the
@@ -49,8 +124,8 @@ export function layoutAtoms(
       return
     }
     if (run.atom.type === "text") {
-      const text = run.atom.text.trimStart()
-      const trimmed = { ...run, atom: { ...run.atom, text }, columns: stringWidth(text) }
+      const atom = trimStartStyledAtom(run.atom)
+      const trimmed = { ...run, atom, columns: stringWidth(atom.text) }
       if (current.columns + trimmed.columns <= columns) {
         add(trimmed)
         return
@@ -78,15 +153,24 @@ export function layoutAtoms(
       continue
     }
     // Soft newlines in Markdown prose are spaces. A hard break is its own atom.
-    const normalized = atom.text.replace(/\r?\n/g, " ")
+    const normalizedAtom = normalizeStyledAtom(atom)
+    const normalized = normalizedAtom.text
     const words = normalized.match(/\s*\S+\s*/g) ?? (normalized ? [normalized] : [])
+    let cursor = 0
     for (const word of words) {
+      const wordStart = cursor
+      const wordEnd = cursor + word.length
+      cursor = wordEnd
       if (stringWidth(word) > columns) {
-        for (const chunk of hardChunks(word.trimEnd(), columns)) {
-          place({ atom: { ...atom, text: chunk }, columns: stringWidth(chunk), rows: 1 })
+        const trimmedEnd = wordStart + word.trimEnd().length
+        const trimmed = sliceStyledAtom(normalizedAtom, wordStart, trimmedEnd)
+        for (const range of hardChunkRanges(trimmed.text, columns)) {
+          const chunk = sliceStyledAtom(trimmed, range.start, range.end)
+          place({ atom: chunk, columns: stringWidth(chunk.text), rows: 1 })
         }
       } else {
-        place({ atom: { ...atom, text: word }, columns: stringWidth(word), rows: 1 })
+        const sliced = sliceStyledAtom(normalizedAtom, wordStart, wordEnd)
+        place({ atom: sliced, columns: stringWidth(word), rows: 1 })
       }
     }
   }

@@ -1,4 +1,5 @@
 import { RGBA } from "@opentui/core"
+import { deriveFindTheme } from "./colors"
 import type { Theme, ThemePreset } from "./types"
 
 const h = (hex: string) => RGBA.fromHex(hex)
@@ -28,6 +29,7 @@ const light: Theme = {
   background: { base: h("#ffffff") },
   border: { base: h("#8c959f") },
   frame: { border: h("#8c959f"), title: h("#59636e") },
+  find: deriveFindTheme({ mode: "light", accent: h("#0969da"), background: { base: h("#ffffff") } }),
   markdown: {
     text: h("#1f2328"),
     heading: h("#8250df"),
@@ -82,6 +84,7 @@ const dark: Theme = {
   background: { base: h("#0d1117") },
   border: { base: h("#30363d") },
   frame: { border: h("#30363d"), title: h("#8b949e") },
+  find: deriveFindTheme({ mode: "dark", accent: h("#58a6ff"), background: { base: h("#0d1117") } }),
   markdown: {
     text: h("#e6edf3"),
     heading: h("#d2a8ff"),
@@ -129,6 +132,7 @@ const solarizedLight: Theme = {
   background: { base: h("#fdf6e3") },
   border: { base: h("#657b83") },
   frame: { border: h("#657b83"), title: h("#586e75") },
+  find: { match: h("#eee8d5"), active: h("#b58900") },
   markdown: {
     text: h("#586e75"), heading: h("#268bd2"),
     headingLevels: [h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2")],
@@ -161,6 +165,7 @@ const solarizedDark: Theme = {
   background: { base: h("#002b36") },
   border: { base: h("#586e75") },
   frame: { border: h("#586e75"), title: h("#93a1a1") },
+  find: { match: h("#073642"), active: h("#586e75") },
   markdown: {
     text: h("#93a1a1"), heading: h("#268bd2"),
     headingLevels: [h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2"), h("#268bd2")],

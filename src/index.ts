@@ -1,6 +1,6 @@
 export { MarkdownRenderer, resolveRendererTheme, loadRendererConfig, type MarkdownRendererProps, type MarkdownRendererCommonProps, type MarkdownDiagnostic, type ThemeModeSetting } from "./app"
 export type { RenderUnit } from "./view/document"
-export { parseDocument, type Document, type Block, type Inline, type ListItem, type TableCell, type SourceRange, type UnitInfo } from "./core"
+export { parseDocument, findDocumentText, type Document, type Block, type Inline, type ListItem, type TableCell, type SourceRange, type UnitInfo, type FindMatchRef, type FindMatch, type FindHighlight } from "./core"
 export {
   resolveFrame,
   isFrameAlign,
@@ -92,6 +92,8 @@ export {
   resolveTheme,
   mergeTheme,
   deriveStatusLineTheme,
+  deriveFindTheme,
+  resolveFindTheme,
   mixColors,
   type Theme,
   type ThemeMode,
@@ -103,5 +105,7 @@ export {
   type MarkdownThemeOverride,
   type FrameTheme,
   type FrameThemeOverride,
+  type FindTheme,
+  type FindThemeOverride,
   type HeadingLevel,
 } from "./theme"

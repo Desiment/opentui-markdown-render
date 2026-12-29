@@ -2,11 +2,13 @@ import { createEffect, createMemo, For, Show } from "solid-js"
 import { StyledText, type RGBA, type TextChunk, type TextRenderable } from "@opentui/core"
 import { mosaicScale, type CanvasGraphics } from "../graphics"
 import { mathImageID, rgbaToHex } from "../math"
-import { layoutAtoms, type LayoutRun, type MathVariant } from "./inline-layout"
-import { flattenInline, type InlineStyleContext } from "./inline-style"
+import { layoutAtoms, trimEndStyledAtom, type LayoutRun, type MathVariant } from "./inline-layout"
+import { flattenInline, splitTextByMarks, type InlineStyleContext } from "./inline-style"
 import { useInlineMathImages } from "./inline-math"
 import type { Inline } from "../core/document"
+import type { FindFlowRange } from "../core/find"
 import type { Theme, HeadingLevel } from "../theme/types"
+import { resolveFindTheme } from "../theme/colors"
 import { headingColor, type HeadingStyles } from "../headings"
 
 export type InlineFlowProps = {
@@ -21,6 +23,7 @@ export type InlineFlowProps = {
   prefix?: (index: number) => string
   prefixColor?: () => RGBA
   prefixChunks?: (index: number) => TextChunk[]
+  find?: () => readonly FindFlowRange[] | undefined
 }
 
 function PrefixSegment(props: { chunks: () => TextChunk[]; width: number }) {
@@ -37,14 +40,24 @@ function PrefixSegment(props: { chunks: () => TextChunk[]; width: number }) {
   }} wrapMode="none" width={props.width} flexShrink={0} />
 }
 
-function StyledSegment(props: { entry: LayoutRun; textRow: number }) {
+function StyledSegment(props: { entry: LayoutRun; textRow: number; theme: Theme }) {
   let ref: TextRenderable | undefined
   const update = () => {
     const atom = props.entry.atom
-    const content = atom.type === "text" ? new StyledText([{
-      __isChunk: true, text: atom.text, fg: atom.fg, attributes: atom.attributes,
-      ...(atom.href ? { link: { url: atom.href } } : {}),
-    }]) : new StyledText([])
+    let content = new StyledText([])
+    if (atom.type === "text") {
+      const chunks: TextChunk[] = []
+      const colors = atom.marks?.length ? resolveFindTheme(props.theme) : undefined
+      for (const segment of splitTextByMarks(atom.text, atom.marks)) {
+        if (!segment.text) continue
+        chunks.push({
+          __isChunk: true, text: segment.text, fg: atom.fg, attributes: atom.attributes,
+          ...(atom.href ? { link: { url: atom.href } } : {}),
+          ...(segment.mark && colors ? { bg: segment.mark === "active" ? colors.active : colors.match } : {}),
+        })
+      }
+      content = new StyledText(chunks)
+    }
     if (ref) ref.content = content
     return content
   }
@@ -58,7 +71,7 @@ function StyledSegment(props: { entry: LayoutRun; textRow: number }) {
 export function InlineFlow(props: InlineFlowProps) {
   const atoms = createMemo(() => {
     const ctx: InlineStyleContext = { theme: props.theme, headings: props.headings, quote: props.quote, heading: props.heading,
-      hyperlinks: props.graphics.hyperlinks?.() ?? true }
+      hyperlinks: props.graphics.hyperlinks?.() ?? true, find: props.find?.() }
     return flattenInline(props.inlines, ctx)
   })
   const contents = createMemo(() => [...new Set(atoms().flatMap((atom) => atom.type === "math" ? [atom.content] : []))])
@@ -92,8 +105,8 @@ export function InlineFlow(props: InlineFlowProps) {
               {(entry, position) => {
                 const atom = entry.atom
                 if (atom.type === "text") {
-                  const visible = position() === line.runs.length - 1 ? atom.text.trimEnd() : atom.text
-                  return <StyledSegment entry={{ ...entry, atom: { ...atom, text: visible } }} textRow={line.textRow} />
+                  const visible = position() === line.runs.length - 1 ? trimEndStyledAtom(atom) : atom
+                  return <StyledSegment entry={{ ...entry, atom: visible }} textRow={line.textRow} theme={props.theme} />
                 }
                 const variant: MathVariant = entry.variant ?? "normal"
                 return (
