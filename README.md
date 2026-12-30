@@ -1,6 +1,6 @@
 # OpenTUI Markdown Render
 
-[![CI](https://github.com/Desiment/opentui-markdown-render/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Desiment/opentui-markdown-render/actions/workflows/verify.yml)
+[![CI](https://github.com/Desiment/opentui-md-render/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Desiment/opentui-md-render/actions/workflows/verify.yml)
 
 > [!WARNING]
 > The code in this repository is 100% AI-slop. I disclaim any responsibility for the functionality of this code. I also do not accept pull requests for this repository. You are welcome to open issues if you find any bugs, but it is unlikely that I will fix them. If you would like to develop this project into something more substantial, please let me know by opening an issue.
